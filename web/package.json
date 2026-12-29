@@ -1,0 +1,6 @@
+{
+  "name": "xiangqi-web",
+  "private": true,
+  "type": "module",
+  "description": "纯静态版：浏览器内运行规则 / 引擎（无后端）。此文件只用于让 Node 按 ESM 解析 *.js，站点本身不需要构建。"
+}
