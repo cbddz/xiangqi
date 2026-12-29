@@ -13,8 +13,21 @@
  */
 
 const VENDOR = new URL("../vendor/kuihuafish/", self.location.href).href;
-const NET_URL = VENDOR + "xiangqi-net.data";
 const NET_NAME = "xiangqi-c07e94a5c7cb.nnue"; // 引擎默认网络名，必须用这个名字
+
+// 神经网络 4.66MB，放本仓库的 GitHub Pages 上在部分网络里只有十几 KB/s（实测 12KB/s，要等 6 分钟）。
+// 同一个包也在 npm 上，各家 CDN 实测速度差别很大而且会波动（同一镜像 360KB/s ~ 1.7MB/s），
+// 所以按顺序试，每条线路都带"太慢就换"的闸门，最后回落到同源 vendor。
+const NET_SOURCES = [
+  { base: "https://cdn.jsdelivr.net/npm/xiaokuihua-engine-xiangqi@1.0.1/", label: "jsDelivr" },
+  { base: "https://fastly.jsdelivr.net/npm/xiaokuihua-engine-xiangqi@1.0.1/", label: "jsDelivr/fastly" },
+  { base: "https://gcore.jsdelivr.net/npm/xiaokuihua-engine-xiangqi@1.0.1/", label: "jsDelivr/gcore" },
+  { base: "https://unpkg.com/xiaokuihua-engine-xiangqi@1.0.1/", label: "unpkg" },
+  { base: VENDOR, label: "本站" },
+];
+const STALL_MS = 6000;        // 连续这么久没有新字节就当线路死了
+const GATE_MS = 6000;         // 起步这么久还没下到 8%，就当这条线路太慢
+const GATE_FRACTION = 0.08;
 
 let mod = null;          // emscripten Module（就是传进去的那个对象）
 let ready = false;
@@ -75,6 +88,36 @@ async function gunzip(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
   const buf = await new Response(stream).arrayBuffer();
   return new Uint8Array(buf);
+}
+
+// 从一个 URL 拉完整文件，两道闸门：
+//   STALL_MS 没有新字节 → 这条线路死了
+//   GATE_MS 之后还没下到 GATE_FRACTION → 这条线路太慢，换下一条（免得用户在 10KB/s 的线路上干等 6 分钟）
+async function fetchBytes(url, onProgress) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const abort = () => { if (ctrl) ctrl.abort(); };
+  let stallTimer = setTimeout(abort, STALL_MS);
+  let gateTimer = setTimeout(abort, GATE_MS);
+  const bump = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(abort, STALL_MS);
+  };
+  try {
+    const res = await fetch(url, ctrl ? { cache: "force-cache", signal: ctrl.signal } : { cache: "force-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const total0 = Number(res.headers.get("content-length")) || 0;
+    const bytes = await readAll(res, (got, total) => {
+      bump();
+      onProgress(got, total || total0);
+      if (total || total0) {
+        if (got / (total || total0) >= GATE_FRACTION) clearTimeout(gateTimer);
+      }
+    });
+    return bytes;
+  } finally {
+    clearTimeout(stallTimer);
+    clearTimeout(gateTimer);
+  }
 }
 
 // ---------------------------------------------------------------- UCI 输出解析
@@ -164,32 +207,63 @@ function waitFor(fn, ms) {
   });
 }
 
+// 加载胶水脚本：先按刚才下载成功的来源取，失败再试别的来源（最后一定是本站 vendor）；
+// SIMD 版加载失败（老浏览器/老 CPU）就退回通用版。
+async function loadGlue(preferred, simd) {
+  const bases = [preferred, VENDOR];
+  for (const s of NET_SOURCES) {
+    if (!bases.includes(s.base)) bases.push(s.base);
+  }
+  const names = simd ? ["kuihuafish.js", "kuihuafish-nosimd.js"] : ["kuihuafish-nosimd.js"];
+  for (const b of bases) {
+    for (const n of names) {
+      try {
+        importScripts(b + n);
+      } catch (e) {
+        continue;
+      }
+      if (typeof self.KuihuaFish === "function") return { base: b, file: n };
+    }
+  }
+  throw new Error("引擎脚本加载失败（CDN 与本站都不通）");
+}
+
 async function boot() {
   status("download", 0, "下载神经网络 xiangqi-net.data（约 4.7 MB，只需一次，之后走浏览器缓存）");
-  const res = await fetch(NET_URL, { cache: "force-cache" });
-  if (!res.ok) throw new Error("神经网络下载失败：HTTP " + res.status);
-  const gz = await readAll(res, (got, total) => {
-    status("download", total ? Math.round((got / total) * 100) : null, "下载神经网络");
-  });
+
+  // 按线路表依次试，失败或太慢就换下一条，最后一定是本站
+  let gz = null;
+  let base = VENDOR;
+  let lastErr = null;
+  for (const s of NET_SOURCES) {
+    try {
+      gz = await fetchBytes(s.base + "xiangqi-net.data", (got, total) => {
+        status("download", total ? Math.round((got / total) * 100) : null, "下载神经网络（" + s.label + "）");
+      });
+      base = s.base;
+      break;
+    } catch (e) {
+      lastErr = e;
+      gz = null;
+      status("download", 0, "这条线路不通或太慢（" + s.label + "），换一条");
+    }
+  }
+  if (!gz) throw new Error("神经网络下载失败：" + ((lastErr && lastErr.message) || lastErr));
 
   status("decompress", null, "解压神经网络");
   const raw = await gunzip(gz);
 
   status("boot", null, "启动引擎");
   const simd = hasSimd();
-  try {
-    importScripts(VENDOR + (simd ? "kuihuafish.js" : "kuihuafish-nosimd.js"));
-  } catch (e) {
-    // SIMD 版加载失败就退回通用版
-    importScripts(VENDOR + "kuihuafish-nosimd.js");
-  }
+  const glue = await loadGlue(base, simd);
+  base = glue.base;
   const factory = self.KuihuaFish;
   if (typeof factory !== "function") throw new Error("引擎脚本没有导出 KuihuaFish");
 
   const arg = {};
   // Worker 里跑胶水脚本时，它自己找不到 .wasm 的相对路径（会解析到页面目录去），
-  // 这里直接指定：任何引擎文件都从 vendor 目录取
-  arg.locateFile = (p) => VENDOR + p;
+  // 这里直接指定：.wasm 跟胶水脚本同一个来源（CDN 或本站 vendor）
+  arg.locateFile = (p) => base + p;
   // preRun 在 main 之前跑，正好把网络文件写进虚拟文件系统（引擎启动时就要读它）
   arg.preRun = [
     () => {

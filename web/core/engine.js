@@ -167,11 +167,12 @@ export function createEngine() {
       return waitReady(ms);
     },
     // 搜索：串行排队，保证同一时刻只有一盘在算
-    // 就绪最多等 8 秒——再久就回落内置 AI，别让"AI 思考中"一直转圈
+    // 就绪最多等 15 秒（首次打开要下 4.7MB 网络，CDN 顺利时 13 秒、缓存命中时 1 秒内）——
+    // 再久就回落内置 AI，别让"AI 思考中"一直转圈
     search(payload, timeoutMs) {
       const run = queueTail.then(async () => {
         start();
-        const ok = await waitReady(8000);
+        const ok = await waitReady(15000);
         if (!ok) throw new Error("引擎不可用");
         return request(payload, timeoutMs);
       });

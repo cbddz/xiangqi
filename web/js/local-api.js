@@ -16,7 +16,7 @@ import { Game, GAMES, getGame } from "../core/game.js";
 import { createEngine, scoreCp } from "../core/engine.js";
 import * as store from "../core/store.js";
 
-const VERSION = "0.11.0-static";
+const VERSION = "0.11.1-static";
 
 // 皮卡鱼（KuihuaFish）WASM：主线程侧只负责排队和回落，计算全在 Worker 里
 const engine = createEngine();

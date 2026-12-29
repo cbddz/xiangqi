@@ -289,11 +289,17 @@ node web/tests/engine.probe.cjs
 | `web/core/store.js` | 棋谱存 `localStorage` |
 | `web/js/local-api.js` | **API Facade**：把 `/api/*` 就地接管，前端 `app.js` 几乎不动 |
 
-引擎线程模型：神经网络 `xiangqi-net.data`（4.7 MB gzip，解压 10.7 MB）下载一次后写进引擎虚拟文件系统，
+引擎线程模型：神经网络 `xiangqi-net.data`（4.66 MB gzip，解压 10.7 MB）下载一次后写进引擎虚拟文件系统，
 里面是 `xiangqi-c07e94a5c7cb.nnue`（CC0，见 `web/vendor/kuihuafish/NNUE-LICENSE.md`）。
 浏览器不给跨源隔离，所以用**单线程**版本；有 SIMD 加载 `kuihuafish.js`，否则回落 `kuihuafish-nosimd.js`，页面上有徽标。
 
-实测（本机 Edge，无头）：深度 8 约 30 ms、深度 14 约 230 ms；四档对手单步 60~230 ms，求助 7~230 ms。
+这个 4.66 MB 的文件**不走本仓库**：实测 GitHub Pages 在这边只有 12 KB/s（下载要 6 分钟），
+所以按线路表依次试 `cdn.jsdelivr.net` → `fastly/gcore.jsdelivr.net` → `unpkg` → 本站 `vendor/`，
+每跳线路都有"6 秒没新字节就判死""6 秒内没下到 8% 就算太慢"两道闸门，谁快用谁。
+胶水脚本和 `.wasm` 跟着网络文件的来源走（`locateFile`），全部失败才回落本站。
+
+实测（本机 Edge，无头）：首次打开 24 秒就绪（含下载+解压+启动），第二次打开 0 秒（浏览器缓存）；
+就绪后深度 8 约 30 ms、深度 14 约 230 ms；四档对手单步 60~230 ms，求助 7~230 ms。
 
 引擎来源与许可：葵花鱼 KuihuaFish（Pikafish-2026-09-06 修改版 + Fairy-Stockfish 中国象棋 NNUE），
 GPL-3.0，作者「小葵花下棋」（<https://kuihuaqi.cn>），上游源码 <https://github.com/official-pikafish/Pikafish>
