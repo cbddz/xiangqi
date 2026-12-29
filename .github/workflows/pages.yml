@@ -37,6 +37,9 @@ jobs:
       - name: Configure Pages
         if: steps.check.outputs.ok == 'true'
         uses: actions/configure-pages@v5
+        with:
+          # 仓库还没开 Pages 时自动打开（Source 用 GitHub Actions），省掉手动去 Settings 点
+          enablement: true
 
       - name: Upload artifact
         if: steps.check.outputs.ok == 'true'

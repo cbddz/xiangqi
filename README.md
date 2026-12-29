@@ -260,4 +260,30 @@ powershell -File tools/snapshot.ps1 -Note "下一版要改成真 3D 之前的存
   `.github/workflows/pages.yml` 已就位，`web/` 还不存在时会自动跳过。
 - 纯静态版要做的改造（Python 逻辑 → JS + WASM 引擎）见 [`docs/plan-static.md`](docs/plan-static.md)。
 
+### 纯静态版（`web/`，0.10.0 起已能下棋）
+
+不需要 Python、不需要引擎、不需要联网算棋——**打开一个 HTML 就能下**，所以能托管在 Pages 上。
+
+```powershell
+# 本地预览（任何静态服务器都行）
+python -m http.server 8100 -d web
+# 然后浏览器打开 http://127.0.0.1:8100/
+
+# 自测（44 项断言）
+node web/tests/core.test.mjs    # 规则 + 中文记谱（29 项）
+node web/tests/game.test.mjs    # 对局 + AI + 复盘 + Facade（15 项）
+```
+
+| 已迁过来 | 说明 |
+|---|---|
+| `web/core/rules.js` | 走法、将军/照面、合法着法、FEN、评估 |
+| `web/core/notation.js` | 中文记谱 + 人话版 |
+| `web/core/game.js` | 对局状态、AI 应手、悔棋、终局（三次重复 / 60 回合） |
+| `web/core/ai.js` | Alpha-Beta + 静止搜索（浏览器内 0.25~1.6s/步） |
+| `web/core/coach.js` / `explain.js` / `opening.js` | 复盘评分、AI 讲棋、20 种开局识别 |
+| `web/core/store.js` | 棋谱存 `localStorage` |
+| `web/js/local-api.js` | **API Facade**：把 `/api/*` 就地接管，前端 `app.js` 几乎不动 |
+
+还没迁：残局闯关题库（顶栏按钮是占位）、WASM 皮卡鱼（现在是浏览器内置简化引擎，棋力明显弱于本机版）、大模型讲棋。
+
 
