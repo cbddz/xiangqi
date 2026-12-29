@@ -1,0 +1,56 @@
+name: Deploy static site (web/) to GitHub Pages
+
+# 触发：推送到 main 且 web/ 有内容时自动发布
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # 纯静态版（web/）还没做出来时自动跳过，不会把构建标红
+      - name: Check web/ exists
+        id: check
+        run: |
+          if [ -f web/index.html ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "web/index.html 不存在，跳过发布（静态版尚未开工）"
+          fi
+
+      - name: Configure Pages
+        if: steps.check.outputs.ok == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        if: steps.check.outputs.ok == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    if: needs.build.outputs.ok == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

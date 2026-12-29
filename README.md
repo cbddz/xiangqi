@@ -126,7 +126,12 @@ xiangqi/
 │   ├── prep_audio.py  # 把生成式音频整理成站点用 wav（裁静音 / 单声道 / 归一化）
 │   ├── make_sfx.py    # 【旧】程序化合成音效，0.6.3 起不再使用，留着做降级方案
 │   ├── snapshot.ps1   # 版本快照
+│   ├── push.ps1       # 快照 → 提交 → 推送 GitHub 一条命令（见 docs/deploy-git.md）
 │   └── snap.ps1       # 无头浏览器截图（写论文配图用）
+├── docs/
+│   ├── plan-static.md # 纯静态版改造方案（WASM 引擎 + 无后端）
+│   └── deploy-git.md  # git push 自动上线手册（GitHub 仓库 / Pages / Cloudflare Pages）
+├── .github/workflows/pages.yml  # 推送到 main 时把 web/ 发布成网站
 ├── versions/          # 版本快照存档 + manifest.json
 ├── VERSION            # 当前版本号
 ├── CHANGELOG.md       # 版本记录
@@ -243,5 +248,16 @@ powershell -File tools/snapshot.ps1 -Note "下一版要改成真 3D 之前的存
 
 两条路都**不需要**你的电脑在线：代码在平台上跑，你关机、断网都不影响别人访问。
 `run.py` 已支持平台注入的 `PORT` 环境变量（读到 PORT 就自动监听 `0.0.0.0`），所以不用改代码适配。
+
+### 已选路线：git push → 静态托管（见 [`docs/deploy-git.md`](docs/deploy-git.md)）
+
+上面几条都要跑 Python 后端；对"只有一台电脑、还必须关机"的情况，最省事也最安全的是**纯静态版 + Pages**：
+
+- 本机只装**便携版 git**（`C:\Users\21937\Doubao\tools\PortableGit`，不写注册表、要管理员权限的步骤一律没有），
+  仓库已 `git init` 并完成首个提交，分支 `main`。
+- 日常更新一条命令：`.\tools\push.ps1 -Message "0.9.3 ..."`（自动快照 → 提交 → 推送）。
+- 推上去后由 **Cloudflare Pages**（推荐，能设 COOP/COEP）或 **GitHub Pages** 发布 `web/` 目录；
+  `.github/workflows/pages.yml` 已就位，`web/` 还不存在时会自动跳过。
+- 纯静态版要做的改造（Python 逻辑 → JS + WASM 引擎）见 [`docs/plan-static.md`](docs/plan-static.md)。
 
 
