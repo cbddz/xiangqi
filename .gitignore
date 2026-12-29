@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 运行产物
+server.log
+*.log
+data/games/*.json
+
+# 版本快照与打包产物（本地回退/临时上传用，体积大，不进仓库）
+versions/
+dist/
+
+# 交付用截图（论文配图留本地，仓库里只保留 markdown）
+docs/*.jpg
+
+# 音效试验残留（0.6.4 起站内已无任何音频引用，文件留本地备查即可）
+.tmpaudio/
+static/audio/
+
+# 引擎二进制（体积大，按需自行下载放入 engine/）
+engine/pikafish.exe
+engine/pikafish
+engine/pikafish.nnue
+
+# 系统
+.DS_Store
+Thumbs.db

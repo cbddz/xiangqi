@@ -1,0 +1,17 @@
+# 统一换行：仓库里存 LF，Windows 检出时按需转换，避免整文件 diff
+* text=auto eol=lf
+
+# 二进制/资源不要做文本转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.wasm binary
+*.nnue binary
+*.exe binary
+*.ttf binary
+*.woff2 binary
+
+# 中文文档在 GitHub 上也正常显示
+*.md text
+*.ps1 text
+*.bat text

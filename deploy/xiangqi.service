@@ -1,0 +1,25 @@
+[Unit]
+Description=象棋 · AI 对弈与助教 (xiangqi)
+After=network.target
+
+[Service]
+Type=simple
+# 建议单独建个普通用户跑，别用 root：sudo useradd -m -s /bin/bash xiangqi
+User=xiangqi
+Group=xiangqi
+WorkingDirectory=/opt/xiangqi
+Environment=PYTHONUNBUFFERED=1
+# 只监听回环，公网流量一律走 Nginx 反代（8000 端口不对公网开放）
+ExecStart=/opt/xiangqi/.venv/bin/python run.py --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+
+# 基本加固：只读系统目录、私有 /tmp
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/xiangqi/data
+
+[Install]
+WantedBy=multi-user.target

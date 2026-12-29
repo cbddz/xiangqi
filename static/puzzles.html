@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>残局闯关 · 杀法训练</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body data-page="puzzle">
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">局</span>
+        <div>
+          <h1>残局闯关 · 杀法训练</h1>
+          <p class="sub">红方先走 · 把黑将绝杀才通关 · 引擎验题</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <nav class="pagenav">
+          <a href="/">AI 对弈</a>
+          <a href="/puzzle" class="active">残局闯关</a>
+        </nav>
+        <div class="engine-badge" id="engineBadge">引擎状态检测中…</div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="board-area">
+        <div class="side-tag top" id="tagTop">黑方 · AI</div>
+        <div class="canvas-box">
+          <canvas id="board" width="576" height="638"></canvas>
+          <div class="fx-layer" id="fxLayer"></div>
+        </div>
+        <div class="side-tag bottom" id="tagBottom">红方 · 你</div>
+
+        <div class="evalbar">
+          <div class="evalbar-head">
+            <span class="evalbar-title" title="红方期望得分 = 红胜按 100% + 和棋按 50% 折算。残局题都是红方胜势，所以胜率会直接从 90% 以上起跳。">实时胜率</span>
+            <span class="evalbar-adv" id="evalAdv"></span>
+          </div>
+          <div class="evalbar-track">
+            <div class="evalbar-fill" id="evalFill"></div>
+            <div class="evalbar-mid"></div>
+          </div>
+          <div class="evalbar-foot">
+            <span class="evalbar-left" id="evalLeft">红 50%</span>
+            <span class="evalbar-right" id="evalRight">50% 黑</span>
+          </div>
+          <div class="evalbar-best" id="evalBest"></div>
+          <div class="evalbar-wdl" id="evalWdl"></div>
+        </div>
+
+        <div class="status-bar" id="statusBar">从右侧题目列表挑一道开始：红方先走，把黑将绝杀</div>
+
+        <div class="coach" id="coachCard">
+          <div class="coach-head">
+            <span class="coach-title">AI 讲棋</span>
+            <span class="coach-tag" id="coachTag">这题该怎么杀</span>
+          </div>
+          <div class="coach-body" id="coachBody">选一道题后，这里会说明题目的杀法思路和引擎推荐的首着。走错会重置本题，别怕试。</div>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="card grow">
+          <div class="card-head">
+            <h2 class="card-title">残局闯关 · 杀法训练</h2>
+            <span class="replay-nav">
+              <button class="btn tiny" id="btnPuzzleHint" title="看这道题的思路和首着">提示</button>
+              <button class="btn tiny" id="btnPuzzleExit" title="退出本题，回到题目列表">返回列表</button>
+            </span>
+          </div>
+          <p class="legend">题目都是引擎背书过的：红方先走，<b>把黑将绝杀</b>才算通关。一步杀、两步杀、组合杀分档，走错会把本题重置。</p>
+          <div class="puzzle-levels" id="puzzleLevels"></div>
+          <ul class="puzzle-list" id="puzzleList"><li class="empty">加载中…</li></ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">本题棋谱</h2>
+          </div>
+          <ol class="move-list" id="moveList">
+            <li class="empty">还没开始</li>
+          </ol>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/vendor/three.min.js"></script>
+  <script src="/static/js/board.js?v=32"></script>
+  <script src="/static/js/board3d.js?v=32"></script>
+  <script src="/static/js/app.js?v=32"></script>
+</body>
+</html>

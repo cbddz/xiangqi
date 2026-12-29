@@ -1,0 +1,13 @@
+# 容器构建忽略：本机开发产物、版本快照、Windows 引擎、棋谱数据都不进镜像
+versions/
+data/
+docs/
+dist/
+tools/
+deploy/
+.git/
+__pycache__/
+*.pyc
+engine/pikafish.exe
+engine/pikafish.nnue
+启动*.bat

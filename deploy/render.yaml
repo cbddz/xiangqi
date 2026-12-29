@@ -1,0 +1,19 @@
+# Render Blueprint（免费 Web Service，用 Docker 跑本项目）
+# 用法：把整个项目推到 GitHub → Render 控制台 New → Blueprint → 选这个仓库，自动按下面配置建服务。
+# 注意：免费档只有 512MB 内存 / 0.1 CPU，皮卡鱼跑不动，会自动退回内置简易 AI；
+# 闲置 15 分钟休眠，首次访问要等 30~60 秒（这是免费档的特性，不是故障）。
+
+services:
+  - type: web
+    name: xiangqi
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/meta
+    autoDeploy: false
+    envVars:
+      # Render 会注入 PORT，run.py 已支持（读 PORT 并自动监听 0.0.0.0）
+      - key: PYTHONUNBUFFERED
+        value: "1"
