@@ -47,35 +47,40 @@ $git = 'C:\Users\21937\Doubao\tools\PortableGit\cmd\git.exe'
    - 可见性：**Public**（Pages 免费额度只对公开仓库开放）
    - **不要**勾 "Add a README file"、**.gitignore**、**license**（仓库必须是空的）
    - 建好后记下地址，形如 `https://github.com/你的用户名/xiangqi.git`
-3. 生成访问令牌（密码推送 GitHub 已经不认了）：
+3. **（推荐跳过）** 认证方式已改成"浏览器登录"，第一次 `git push` 会弹一个小窗口，点 **Sign in with your browser**，
+   在打开的网页里用 GitHub 账号授权一次即可，**不用生成令牌**。
+   只有弹窗失败（公司/校园网拦截）时才需要走令牌：
    **右上角头像 → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**
-   - Note：`xiangqi-push`
-   - Expiration：90 天（到期重新生成一个即可）
-   - 勾选 scope：**`repo`**（只推代码不碰别的就够）
+   - Note：`xiangqi-push`；Expiration：90 天；勾选 scope：**`repo`**
    - 生成后复制那串 `ghp_...`，**只显示一次**
 
-把这两样发我，或者你自己在 PowerShell 里跑第 3 节的命令。**令牌等于密码，别贴进代码、别提交到仓库、别发群里。**
+把仓库地址发我，或者你自己在 PowerShell 里跑第 3 节的命令。**令牌等于密码，别贴进代码、别提交到仓库、别发群里。**
 
 ---
 
-## 3. 首次推送（三行）
+## 3. 首次推送（两行）
 
 ```powershell
 $git = 'C:\Users\21937\Doubao\tools\PortableGit\cmd\git.exe'
-$repo = 'https://github.com/你的用户名/xiangqi.git'          # 换成你自己的
 $proj = 'C:\Users\21937\Doubao\chats\2026-12-28\new-chat\xiangqi'
 
-& $git -C $proj remote add origin $repo
-& $git -C $proj push -u origin main        # 弹出认证窗口：用户名填 GitHub 用户名，密码填 ghp_... 令牌
+& $git -C $proj remote add origin https://github.com/你的用户名/xiangqi.git
+& $git -C $proj push -u origin main
 ```
 
-也可以把令牌写在一次性 URL 里（省掉弹窗，但会留在本机 git 配置的 remote 里，不建议长期用）：
+第一次推送会弹 **Git Credential Manager** 小窗（凭据助手已设为 `manager`）：
 
-```powershell
-& $git -C $proj remote set-url origin "https://你的用户名:ghp_xxxxxxxx@github.com/你的用户名/xiangqi.git"
-```
+1. 点 **Sign in with your browser**（用浏览器登录）
+2. 浏览器里选 **Continue / Authorize**，授权 git 访问你的 GitHub
+3. 窗口自动关闭，命令行显示 `branch 'main' -> 'main'` 即成功
 
 推送成功后打开 `https://github.com/你的用户名/xiangqi` 就能看到代码。
+
+> 弹窗不出现或报 "cannot run"。多半是校园网/代理拦了 OAuth，改走令牌：
+> ```powershell
+> & $git -C $proj remote set-url origin "https://你的用户名:ghp_xxxxxxxx@github.com/你的用户名/xiangqi.git"
+> ```
+> 或者干脆把令牌填进弹窗的密码框（用户名填 GitHub 用户名）。
 
 > 网络：本机实测 `https://github.com` 直连 0.35s，`git push` 走 443 一般没问题。
 > 万一卡住（一直 `Writing objects` 不动），切 SSH 的 443 端口：
