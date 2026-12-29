@@ -122,7 +122,9 @@ await check("复盘：有步骤、有评语、统计齐全", async () => {
 // ---------------------------------------------------------------- Facade（前端真正走的那条路）
 await check("Facade: /api/meta", async () => {
   const m = await api.handle("/api/meta", {});
-  assert.equal(m.ai, "builtin");
+  // 0.11.0 起静态版的内核换成皮卡鱼 WASM（Node 里没有 Worker，只会走回落，但元信息照报）
+  assert.equal(m.ai, "pikafish");
+  assert.equal(m.engine.name.includes("WebAssembly"), true);
   assert.equal(m.levels.length, 4);
   assert.ok(m.version.includes("static"));
 });

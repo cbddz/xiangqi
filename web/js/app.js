@@ -1108,14 +1108,41 @@
   });
 
   // ------------------------------------------------------------ 初始化
+  // 引擎徽标：静态版是浏览器里的皮卡鱼 WASM，加载时要显示进度（神经网络 4.7 MB）
+  function renderEngineBadge(st) {
+    const el = $("engineBadge");
+    if (!el) return;
+    if (!st || st.phase === "idle") {
+      el.innerHTML = "AI 引擎：<strong>皮卡鱼 WASM</strong>（准备中）";
+      return;
+    }
+    if (st.phase === "ready") {
+      el.innerHTML = "AI 引擎：<strong>皮卡鱼 WASM</strong>"
+        + (st.simd ? '<span class="engine-tag">SIMD</span>' : '<span class="engine-tag">通用</span>');
+      el.title = "皮卡鱼（KuihuaFish）单线程 WebAssembly，全部计算在本机浏览器里完成，局面不会上传";
+      return;
+    }
+    if (st.phase === "error") {
+      el.innerHTML = "AI 引擎：<strong>已回落内置 AI</strong>";
+      el.title = st.error || "引擎加载失败";
+      return;
+    }
+    const pct = st.progress == null ? "" : " " + st.progress + "%";
+    el.innerHTML = "AI 引擎：<strong>皮卡鱼加载中" + pct + "</strong>";
+    el.title = st.message || "";
+  }
+
   async function loadMeta() {
     try {
       const m = await apiGet("/api/meta");
-      $("engineBadge").innerHTML = window.XQ_LOCAL
-        ? "AI 引擎：<strong>浏览器内置（纯静态版）</strong>"
-        : (m.ai === "pikafish"
+      if (window.XQ_LOCAL) {
+        renderEngineBadge(window.XQ_LOCAL.engineStatus ? window.XQ_LOCAL.engineStatus() : null);
+        window.addEventListener("xq-engine", (e) => renderEngineBadge(e.detail));
+      } else {
+        $("engineBadge").innerHTML = m.ai === "pikafish"
           ? "AI 引擎：<strong>Pikafish</strong>（已加载）"
-          : "AI 引擎：<strong>内置简易版</strong>（放入 engine/pikafish.exe 即升级）");
+          : "AI 引擎：<strong>内置简易版</strong>（放入 engine/pikafish.exe 即升级）";
+      }
     } catch (e) {
       $("engineBadge").textContent = "引擎状态未知";
     }

@@ -260,9 +260,9 @@ powershell -File tools/snapshot.ps1 -Note "下一版要改成真 3D 之前的存
   `.github/workflows/pages.yml` 已就位，`web/` 还不存在时会自动跳过。
 - 纯静态版要做的改造（Python 逻辑 → JS + WASM 引擎）见 [`docs/plan-static.md`](docs/plan-static.md)。
 
-### 纯静态版（`web/`，0.10.0 起已能下棋）
+### 纯静态版（`web/`，0.11.0 起用真引擎）
 
-不需要 Python、不需要引擎、不需要联网算棋——**打开一个 HTML 就能下**，所以能托管在 Pages 上。
+不需要 Python、不需要装引擎——**打开一个 HTML 就能下**，而且 0.11.0 起棋是**皮卡鱼 WebAssembly** 算的，所以能托管在 Pages 上。
 
 ```powershell
 # 本地预览（任何静态服务器都行）
@@ -272,18 +272,35 @@ python -m http.server 8100 -d web
 # 自测（44 项断言）
 node web/tests/core.test.mjs    # 规则 + 中文记谱（29 项）
 node web/tests/game.test.mjs    # 对局 + AI + 复盘 + Facade（15 项）
+
+# 引擎自检（Node 里直接跑 wasm，量各深度耗时）
+node web/tests/engine.probe.cjs
 ```
 
-| 已迁过来 | 说明 |
+| 模块 | 说明 |
 |---|---|
 | `web/core/rules.js` | 走法、将军/照面、合法着法、FEN、评估 |
 | `web/core/notation.js` | 中文记谱 + 人话版 |
-| `web/core/game.js` | 对局状态、AI 应手、悔棋、终局（三次重复 / 60 回合） |
-| `web/core/ai.js` | Alpha-Beta + 静止搜索（浏览器内 0.25~1.6s/步） |
+| `web/core/game.js` | 对局状态、AI 应手（可注入引擎选点）、悔棋、终局（三次重复 / 60 回合） |
+| `web/core/engine.js` | 皮卡鱼封装：懒加载、搜索串行排队、就绪超时自动回落内置 AI |
+| `web/js/engine-worker.js` | 引擎跑在 Web Worker 里，UCI 命令走它自带的 Asyncify 队列 |
+| `web/core/ai.js` | 内置 Alpha-Beta + 静止搜索，**只作引擎不可用时的兜底** |
 | `web/core/coach.js` / `explain.js` / `opening.js` | 复盘评分、AI 讲棋、20 种开局识别 |
 | `web/core/store.js` | 棋谱存 `localStorage` |
 | `web/js/local-api.js` | **API Facade**：把 `/api/*` 就地接管，前端 `app.js` 几乎不动 |
 
-还没迁：残局闯关题库（顶栏按钮是占位）、WASM 皮卡鱼（现在是浏览器内置简化引擎，棋力明显弱于本机版）、大模型讲棋。
+引擎线程模型：神经网络 `xiangqi-net.data`（4.7 MB gzip，解压 10.7 MB）下载一次后写进引擎虚拟文件系统，
+里面是 `xiangqi-c07e94a5c7cb.nnue`（CC0，见 `web/vendor/kuihuafish/NNUE-LICENSE.md`）。
+浏览器不给跨源隔离，所以用**单线程**版本；有 SIMD 加载 `kuihuafish.js`，否则回落 `kuihuafish-nosimd.js`，页面上有徽标。
+
+实测（本机 Edge，无头）：深度 8 约 30 ms、深度 14 约 230 ms；四档对手单步 60~230 ms，求助 7~230 ms。
+
+引擎来源与许可：葵花鱼 KuihuaFish（Pikafish-2026-09-06 修改版 + Fairy-Stockfish 中国象棋 NNUE），
+GPL-3.0，作者「小葵花下棋」（<https://kuihuaqi.cn>），上游源码 <https://github.com/official-pikafish/Pikafish>
+与 <https://github.com/fairy-stockfish/Fairy-Stockfish>；完整补丁与编译说明见 `web/vendor/kuihuafish/SOURCE.md`。
+
+还没迁：残局闯关题库（顶栏按钮是占位）、大模型讲棋。
+胜率条仍用「子力 + 位置」快速估算：皮卡鱼的 cp 在中国象棋里尺度偏大（开局就 +400 上下、WDL 常报 1000/0/0，
+原生 `pikafish.exe` 也这样），直接套 logistic 会一路显示"红方必胜"，所以只借它的**最佳着法与候选**做讲棋和求助。
 
 

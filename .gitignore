@@ -20,6 +20,10 @@ docs/*.jpg
 .tmpaudio/
 static/audio/
 
+# 调试临时目录（无头浏览器 profile、npm 解包、探针脚本产物）
+.tmpedge*/
+.tmpnpm/
+
 # 引擎二进制（体积大，按需自行下载放入 engine/）
 engine/pikafish.exe
 engine/pikafish

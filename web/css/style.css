@@ -45,6 +45,13 @@ body {
   padding: 6px 14px; background: var(--panel);
 }
 .engine-badge strong { color: var(--gold); font-weight: 600; }
+/* 0.11.0：引擎徽标里的小标签（SIMD / 通用），标一下用的是哪一版 wasm */
+.engine-badge .engine-tag {
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  font-size: 11px; color: #8fb4ff;
+  border: 1px solid rgba(143, 180, 255, 0.35);
+  background: rgba(143, 180, 255, 0.08);
+}
 
 /* 顶栏右侧：页面切换（AI 对弈 / 残局闯关）+ 引擎状态。
    0.8.0 起「对弈」和「闯关」是两个独立页面，不再挤在同一侧栏里。 */

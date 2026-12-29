@@ -12,10 +12,72 @@ import { moveText, movePlain } from "../core/notation.js";
 import { explain, explainWithScore } from "../core/explain.js";
 import { reviewGame } from "../core/coach.js";
 import { chooseMoves } from "../core/ai.js";
-import { Game, GAMES, newGame, getGame } from "../core/game.js";
+import { Game, GAMES, getGame } from "../core/game.js";
+import { createEngine, scoreCp } from "../core/engine.js";
 import * as store from "../core/store.js";
 
-const VERSION = "0.10.0-static";
+const VERSION = "0.11.0-static";
+
+// 皮卡鱼（KuihuaFish）WASM：主线程侧只负责排队和回落，计算全在 Worker 里
+const engine = createEngine();
+if (typeof window !== "undefined") engine.warmup(1200); // 首屏画完再开始下载，别抢带宽
+
+// 对手强度：深度 + 多路候选 + 允许的偏差窗口 + "漏棋"概率
+// 入门要真的会漏棋，高级才允许它全力下（深度 16 在浏览器里大约 0.3~1 秒）
+const OPPONENT_POLICY = {
+  1: { depth: 3, multipv: 8, window: 380, blunder: 0.35 },
+  2: { depth: 6, multipv: 6, window: 140, blunder: 0.12 },
+  3: { depth: 10, multipv: 3, window: 45, blunder: 0.02 },
+  4: { depth: 16, multipv: 1, window: 0, blunder: 0 },
+};
+
+function pickFrom(pool) {
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// 返回引擎选出的着法；引擎不可用/出错/给了怪着时返回 null（调用方回落内置 AI）
+async function enginePick(pos, level) {
+  const P = OPPONENT_POLICY[level] || OPPONENT_POLICY[2];
+  const r = await engine.search({ fen: toFen(pos), depth: P.depth, multipv: P.multipv }, 25000);
+  const cands = (r.lines || [])
+    .filter((l) => l.pv && l.pv.length)
+    .map((l) => ({ uci: l.pv[0], cp: scoreCp(l) }));
+  if (!cands.length) return null;
+
+  let pick = cands[0];
+  if (P.blunder > 0 && Math.random() < P.blunder) {
+    // 「漏棋」：从候选里随便挑一着（跳过最亏的几个，免得看起来像故意送子）
+    const pool = cands.slice(1, Math.max(2, cands.length - 1));
+    if (pool.length) pick = pickFrom(pool);
+  } else if (P.window > 0 && cands.length > 1) {
+    const best = cands[0].cp;
+    const pool = cands.filter((c) => best - c.cp <= P.window);
+    pick = pickFrom(pool) || cands[0];
+  }
+
+  const mv = uciToMove(pick.uci);
+  // 合法性兜底：引擎的坐标和规则层对不上时宁可不要这一步
+  const legal = legalMoves(pos);
+  if (!legal.some((m) => m[0] === mv[0] && m[1] === mv[1] && m[2] === mv[2] && m[3] === mv[3])) return null;
+  return mv;
+}
+
+function attachEngine(g) {
+  g.pickMove = async (pos, level) => {
+    try {
+      const mv = await enginePick(pos, level);
+      if (mv) {
+        g.ai_engine = "pikafish-wasm";
+        return mv;
+      }
+    } catch (e) {
+      // 引擎没就绪/超时，静默回落
+    }
+    g.ai_engine = "builtin";
+    return null;
+  };
+}
+
 
 function advantageText(cp) {
   const a = Math.abs(cp);
@@ -28,18 +90,23 @@ function advantageText(cp) {
 }
 
 const META = {
-  ai: "builtin",
-  engine: { running: false, engine_found: false, engine_path: null, note: "静态版：浏览器内引擎，WASM 版接入中" },
+  ai: "pikafish",
+  engine: {
+    running: true,
+    engine_found: true,
+    name: "皮卡鱼（KuihuaFish）WebAssembly",
+    note: "单线程跑在浏览器里，不联网、不传局面",
+  },
   levels: [
-    { value: 1, label: "入门（会漏棋，适合练手）" },
-    { value: 2, label: "初级（偶尔失误）" },
-    { value: 3, label: "中级（比较扎实）" },
-    { value: 4, label: "高级（全力下，思考较久）" },
+    { value: 1, label: "入门（深度 3，会漏棋）" },
+    { value: 2, label: "初级（深度 6，偶尔失误）" },
+    { value: 3, label: "中级（深度 10，比较扎实）" },
+    { value: 4, label: "高级（深度 16，全力下）" },
   ],
   hint_levels: [
-    { value: 6, label: "快（几乎秒回，看个大概）" },
-    { value: 10, label: "标准（默认）" },
-    { value: 14, label: "深（多等一两秒，更准）" },
+    { value: 6, label: "快（深度 8，几乎秒回）" },
+    { value: 10, label: "标准（深度 12）" },
+    { value: 14, label: "深（深度 18，多等一两秒）" },
   ],
   version: VERSION,
 };
@@ -55,7 +122,10 @@ const handlers = {
   async "/api/new"(body) {
     const side = body.side === "b" ? "b" : "r";
     const level = Math.min(4, Math.max(1, Number(body.level) || 2));
-    const g = await newGame(side, level);
+    const g = new Game(side, level);
+    GAMES.set(g.id, g);
+    attachEngine(g); // 先挂引擎，再让 AI 先走，否则执黑那一步会用内置 AI
+    if (side === "b") await g.aiMove();
     // 玩家执黑时 AI 已经先走了一步，界面要看到那一步
     return g.state();
   },
@@ -95,21 +165,40 @@ const handlers = {
 
     await yieldFrame();
     const pos = g.pos;
+    // 胜率仍用「子力 + 位置」的快速估算：皮卡鱼的 cp 在象棋里尺度偏大（开局就 +400 上下），
+    // 直接套 logistic 会一路显示"红方必胜"，所以这里只借它的"最佳着法"做讲棋
     const cp = Math.max(-3000, Math.min(3000, Math.round(staticEval(pos.board, RED))));
     let winrate = 50.0 * (1.0 + Math.tanh(cp / 600.0));
     winrate = Math.max(0, Math.min(100, Math.round(winrate * 10) / 10));
 
     let bestText = null;
     let bestWhy = null;
+    let engineCp = null;
+    let source = "static";
     try {
-      const ranked = chooseMoves(pos, 2, 1);
-      if (ranked.length) {
-        const mv = ranked[0].move;
+      const r = await engine.search({ fen: toFen(pos), depth: 12, multipv: 1 }, 12000);
+      const line = (r.lines || [])[0];
+      if (line && line.pv && line.pv.length) {
+        const mv = uciToMove(line.pv[0]);
         bestText = moveText(pos.board, mv);
         bestWhy = explain(pos.board, mv);
+        engineCp = scoreCp(line);
+        source = "pikafish";
       }
     } catch (e) {
-      bestText = null;
+      // 引擎没就绪就用内置 AI 的建议
+    }
+    if (!bestText) {
+      try {
+        const ranked = chooseMoves(pos, 2, 1);
+        if (ranked.length) {
+          const mv = ranked[0].move;
+          bestText = moveText(pos.board, mv);
+          bestWhy = explain(pos.board, mv);
+        }
+      } catch (e) {
+        bestText = null;
+      }
     }
 
     return {
@@ -117,9 +206,10 @@ const handlers = {
       cp,
       best_text: bestText,
       best_why: bestWhy,
-      source: "static",
+      source,
       advantage: advantageText(cp),
       wdl: null,
+      engine_cp: engineCp,
     };
   },
 
@@ -129,12 +219,21 @@ const handlers = {
     const pos = g.pos;
     if (!legalMoves(pos).length) return { hints: [] };
 
-    // 「求助算多深」映射成搜索档次：6 快 / 10 标准 / 14 深（后端是 UCI 深度，这里用预算档）
+    // 「求助算多深」直接对应引擎深度：6→8 / 10→12 / 14→18
     const depth = Math.max(4, Math.min(18, Number(body.depth) || 10));
-    const level = depth <= 6 ? 2 : depth <= 10 ? 3 : 4;
 
     await yieldFrame();
-    let ranked = chooseMoves(pos, level, 3);
+    let ranked = [];
+    try {
+      const r = await engine.search({ fen: toFen(pos), depth, multipv: 3 }, 30000);
+      ranked = (r.lines || [])
+        .filter((l) => l.pv && l.pv.length)
+        .map((l) => ({ move: uciToMove(l.pv[0]), cp: scoreCp(l) }));
+    } catch (e) {
+      ranked = [];
+    }
+    // 引擎不可用就回落内置 AI 的候选
+    if (!ranked.length) ranked = chooseMoves(pos, depth <= 6 ? 2 : depth <= 10 ? 3 : 4, 3);
     if (!ranked.length) return { hints: [] };
 
     const hints = ranked.map((item, i) => ({
@@ -185,6 +284,11 @@ const local = {
   },
   async get(path) {
     return local.handle(path, {});
+  },
+  // 给页面用的引擎状态（app.js 通过 window.XQ_LOCAL.engine 读进度）
+  engine,
+  engineStatus() {
+    return engine.info;
   },
   parseFen,
   toFen,

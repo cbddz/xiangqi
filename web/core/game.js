@@ -25,6 +25,9 @@ export class Game {
     this.no_capture = 0;
     this.rep = {};
     this.ai_engine = null;
+    // 由外层（local-api）注入的异步选点函数：接了皮卡鱼 WASM 就用引擎，没接就用内置 AI
+    // 签名：(pos, level) => Promise<move | null>
+    this.pickMove = null;
     this.countRep();
   }
 
@@ -113,9 +116,16 @@ export class Game {
     // 让出一帧再算：先让落子动画画出来，再做搜索，避免"点完卡一下"
     return new Promise((resolve) => {
       if (this.status !== "playing" || this.pos.side === this.player_side) return resolve(null);
-      setTimeout(() => {
-        const mv = chooseMove(this.pos, this.level);
-        this.ai_engine = "builtin";
+      setTimeout(async () => {
+        let mv = null;
+        if (this.pickMove) {
+          try {
+            mv = await this.pickMove(this.pos, this.level);
+          } catch (e) {
+            mv = null; // 引擎出错就回落内置 AI，绝不让对局卡死
+          }
+        }
+        if (!mv) mv = chooseMove(this.pos, this.level);
         if (!mv) {
           this.updateStatus();
           return resolve(null);
