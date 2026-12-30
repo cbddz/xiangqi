@@ -66,6 +66,44 @@ def init_db():
 
             CREATE INDEX IF NOT EXISTS idx_games_user_time
                 ON games(user_id, updated_at DESC);
+
+            -- 0.14.0 好友与私信
+            CREATE TABLE IF NOT EXISTS friendships (
+                user_id    INTEGER NOT NULL,
+                friend_id  INTEGER NOT NULL,
+                created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+                PRIMARY KEY (user_id, friend_id),
+                FOREIGN KEY (user_id)   REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (friend_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS friend_requests (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_id    INTEGER NOT NULL,
+                to_id      INTEGER NOT NULL,
+                status     TEXT    NOT NULL DEFAULT 'pending',
+                created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+                handled_at TEXT,
+                UNIQUE (from_id, to_id),
+                FOREIGN KEY (from_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (to_id)   REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_id    INTEGER NOT NULL,
+                to_id      INTEGER NOT NULL,
+                body       TEXT    NOT NULL,
+                created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+                read_at    TEXT,
+                FOREIGN KEY (from_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (to_id)   REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_messages_to_unread
+                ON messages(to_id, read_at);
+            CREATE INDEX IF NOT EXISTS idx_messages_pair
+                ON messages(from_id, to_id, id);
             """
         )
         conn.commit()

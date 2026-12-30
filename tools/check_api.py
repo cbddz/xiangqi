@@ -101,10 +101,62 @@ assert c.post("/api/auth/delete", json={"password": "wrong"}, headers=auth(carol
 must(c.post("/api/auth/delete", json={"password": "abc123"}, headers=auth(carol["token"])))
 assert c.get("/api/auth/me", headers=auth(carol["token"])).status_code == 401
 
+# ---- 0.14.0 好友与私信 ----
+dave = must(c.post("/api/auth/register", json={"username": "dave", "password": "abc123"}))
+erin = must(c.post("/api/auth/register", json={"username": "erin", "password": "abc123"}))
+dt, et = dave["token"], erin["token"]
+did, eid = dave["user"]["id"], erin["user"]["id"]
+
+# 未加好友不能发消息
+assert c.post("/api/messages", json={"to": eid, "body": "hi"}, headers=auth(dt)).status_code == 403
+assert c.get("/api/messages/%d" % did, headers=auth(et)).status_code == 403
+
+# 申请 -> 对方可见 -> 同意 -> 双向好友
+must(c.post("/api/friends/request", json={"username": "erin"}, headers=auth(dt)))
+reqs = must(c.get("/api/friends", headers=auth(et)))["requests"]
+assert len(reqs) == 1 and reqs[0]["from"]["username"] == "dave"
+assert must(c.get("/api/friends", headers=auth(dt)))["sent"][0]["to"]["username"] == "erin"
+must(c.post("/api/friends/respond",
+            json={"request_id": reqs[0]["id"], "accept": True}, headers=auth(et)))
+assert any(f["username"] == "erin" for f in must(c.get("/api/friends", headers=auth(dt)))["friends"])
+assert any(f["username"] == "dave" for f in must(c.get("/api/friends", headers=auth(et)))["friends"])
+
+# 已经是好友再申请：409
+assert c.post("/api/friends/request", json={"username": "erin"}, headers=auth(dt)).status_code == 409
+# 加自己：400，不存在的人：404
+assert c.post("/api/friends/request", json={"username": "dave"}, headers=auth(dt)).status_code == 400
+assert c.post("/api/friends/request", json={"username": "nobody"}, headers=auth(dt)).status_code == 404
+
+# 发消息 -> 对方未读 1 -> 打开会话后已读 0
+must(c.post("/api/messages", json={"to": eid, "body": "约一盘？"}, headers=auth(dt)))
+un = must(c.get("/api/messages/unread", headers=auth(et)))
+assert un["total"] == 1 and un["by_friend"][str(did)] == 1
+conv = must(c.get("/api/messages/%d" % did, headers=auth(et)))
+assert conv["friend"]["username"] == "dave"
+assert conv["messages"][-1]["body"] == "约一盘？" and conv["messages"][-1]["from_me"] is False
+assert must(c.get("/api/messages/unread", headers=auth(et)))["total"] == 0
+
+# 空消息拒绝；超长截断上线是 500 字
+assert c.post("/api/messages", json={"to": eid, "body": "   "}, headers=auth(dt)).status_code == 400
+assert c.post("/api/messages", json={"to": eid, "body": "x" * 501}, headers=auth(dt)).status_code == 422
+
+# 反向申请自动成为好友（frank 申请 dave 前，dave 先申请 frank？这里测：frank 申请 erin，
+# erin 再申请 frank → 应直接成为好友）
+frank = must(c.post("/api/auth/register", json={"username": "frank", "password": "abc123"}))
+ft = frank["token"]
+assert c.post("/api/friends/request", json={"username": "erin"}, headers=auth(ft)).status_code == 200
+res = must(c.post("/api/friends/request", json={"username": "frank"}, headers=auth(et)))
+assert res["status"] == "friends"
+assert any(f["username"] == "frank" for f in must(c.get("/api/friends", headers=auth(et)))["friends"])
+
+# 删好友后不能发消息
+must(c.delete("/api/friends/%d" % eid, headers=auth(dt)))
+assert c.post("/api/messages", json={"to": eid, "body": "x"}, headers=auth(dt)).status_code == 403
+
 os.remove(db_path)
 for suffix in ("-wal", "-shm"):
     p = db_path + suffix
     if os.path.exists(p):
         os.remove(p)
 
-print("OK: auth/search/admin/records/cascade 全部通过")
+print("OK: auth/search/admin/records/cascade/friends/messages 全部通过")

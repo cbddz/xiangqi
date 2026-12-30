@@ -10,6 +10,14 @@ let online = null; // null=探测中, true/false
 let view = "auth";
 let authMode = "login";
 
+// 0.14.0 好友与消息
+let unreadTotal = 0;
+let chatPeer = null;      // {id, username}
+let chatMsgs = [];        // 当前会话已渲染的消息
+let chatLastId = 0;
+let chatTimer = null;
+let unreadTimer = null;
+
 export function getToken() {
   try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; }
 }
@@ -31,6 +39,7 @@ function setSession(token, user) {
   localStorage.setItem(USER_KEY, JSON.stringify(user));
   localStorage.removeItem(GUEST_KEY);
   emitAuthChange();
+  startUnreadPoll();
 }
 
 export function clearSession() {
@@ -95,6 +104,7 @@ async function detectBackend() {
     }
   }
   renderChip();
+  if (isLoggedIn()) startUnreadPoll();
 
   if (online && !isLoggedIn() && !localStorage.getItem(GUEST_KEY)) {
     openModal("auth");
@@ -110,7 +120,10 @@ function esc(s) {
 function chipHtml() {
   const u = getUser();
   if (isLoggedIn() && u) {
-    return '<button class="xq-chip" data-act="menu" type="button">' +
+    return '<button class="xq-chip xq-chip-msg" data-act="messages" type="button" title="好友与消息">' +
+      "消息" + (unreadTotal > 0 ? '<span class="xq-msg-dot">' + (unreadTotal > 99 ? "99+" : unreadTotal) + "</span>" : "") +
+      "</button>" +
+      '<button class="xq-chip" data-act="menu" type="button">' +
       '<span class="xq-chip-name">' + esc(u.username) + "</span>" +
       (u.is_admin ? '<span class="xq-chip-badge">管理员</span>' : "") +
       "</button>";
@@ -158,13 +171,15 @@ function menuHtml() {
     '<p class="xq-hello">当前用户：<b>' + esc(u.username) + "</b>" +
       (u.is_admin ? ' <span class="xq-chip-badge">管理员</span>' : "") + "</p>" +
     '<div class="xq-grid">' +
+      '<button type="button" data-view="friends">好友与消息' +
+        (unreadTotal > 0 ? '<span class="xq-msg-dot">' + unreadTotal + "</span>" : "") + "</button>" +
       '<button type="button" data-view="search">搜索用户</button>' +
       '<button type="button" data-view="password">修改密码</button>' +
       (u.is_admin ? '<button type="button" data-view="admin">用户管理</button>' : "") +
       '<button type="button" data-act="logout">退出登录</button>' +
       '<button type="button" class="xq-danger" data-view="delete">注销账号</button>' +
     "</div>" +
-    '<p class="xq-tip">好友、聊天和邀请房间为下一阶段功能；本版先完成账号与棋谱数据管理。</p>'
+    '<p class="xq-tip">对弈过程中也可以随时点顶栏「消息」和朋友聊天，页面会自动收新消息。</p>'
   );
 }
 
@@ -214,6 +229,190 @@ function adminHtml() {
   );
 }
 
+function friendsHtml() {
+  return modalShell(
+    '<button class="xq-back" data-view="menu" type="button">← 返回</button>' +
+    "<h3>好友与消息</h3>" +
+    '<form id="xqAddFriendForm" class="xq-inline">' +
+      '<input name="username" placeholder="输入用户名加好友" maxlength="20" autocomplete="off" required>' +
+      '<button class="xq-primary" type="submit">加好友</button>' +
+    "</form>" +
+    '<div id="xqFriendErr" class="xq-err"></div>' +
+    '<div id="xqFriendBox" class="xq-result">加载中…</div>'
+  );
+}
+
+function chatHtml() {
+  const peer = chatPeer || { username: "…" };
+  return modalShell(
+    '<button class="xq-back" data-view="friends" type="button">← 好友列表</button>' +
+    "<h3>与 " + esc(peer.username) + " 聊天</h3>" +
+    '<div id="xqChatLog" class="xq-chat-log"></div>' +
+    '<div id="xqChatErr" class="xq-err"></div>' +
+    '<form id="xqChatForm" class="xq-inline">' +
+      '<input name="body" placeholder="说点什么…" maxlength="500" autocomplete="off" required>' +
+      '<button class="xq-primary" type="submit">发送</button>' +
+    "</form>"
+  );
+}
+
+/* ---------------- 好友列表 ---------------- */
+async function loadFriends() {
+  const box = document.getElementById("xqFriendBox");
+  if (!box) return;
+  try {
+    const data = await remote("GET", "/api/friends");
+    let html = "";
+
+    if (data.requests.length) {
+      html += '<div class="xq-section-title">收到的申请</div>' +
+        data.requests.map((r) =>
+          '<div class="xq-user-row"><span><b>' + esc(r.from.username) + "</b>" +
+          '</span><span class="xq-user-ops">' +
+          '<button class="xq-small xq-primary" data-accept-req="' + r.id + '">同意</button>' +
+          '<button class="xq-small" data-reject-req="' + r.id + '">拒绝</button>' +
+          "</span></div>"
+        ).join("");
+    }
+
+    html += '<div class="xq-section-title">我的好友（' + data.friends.length + "）</div>";
+    if (!data.friends.length) {
+      html += '<p class="xq-tip">还没有好友。在上面输入对方用户名申请加好友。</p>';
+    } else {
+      html += data.friends.map((f) =>
+        '<div class="xq-user-row"><span><b>' + esc(f.username) + "</b>" +
+        (f.unread > 0 ? '<span class="xq-msg-dot">' + f.unread + "</span>" : "") +
+        '<span class="xq-tip xq-friend-sub">' + (f.last_at ? "最近消息 " + esc(String(f.last_at).slice(5, 16)) : "还没聊过") + "</span>" +
+        '</span><span class="xq-user-ops">' +
+        '<button class="xq-small xq-primary" data-chat="' + f.id + '" data-chat-name="' + esc(f.username) + '">聊天</button>' +
+        '<button class="xq-small xq-danger" data-unfriend="' + f.id + '" data-unfriend-name="' + esc(f.username) + '">删除</button>' +
+        "</span></div>"
+      ).join("");
+    }
+
+    if (data.sent.length) {
+      html += '<div class="xq-section-title">已发出、待对方同意</div>' +
+        data.sent.map((s) =>
+          '<div class="xq-user-row"><span><b>' + esc(s.to.username) + "</b></span>" +
+          '<span class="xq-user-ops xq-tip">等待回应</span></div>'
+        ).join("");
+    }
+
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = '<p class="xq-err">' + esc(e.message) + "</p>";
+  }
+}
+
+async function submitAddFriend(form) {
+  showError("xqFriendErr", "");
+  const username = String(form.username.value || "").trim();
+  if (!username) return;
+  try {
+    const data = await remote("POST", "/api/friends/request", { username });
+    form.username.value = "";
+    const msg = data.status === "friends" ? "对方之前也申请过你，已直接成为好友。" :
+      data.message || "好友申请已发出，等对方同意。";
+    const box = document.getElementById("xqFriendBox");
+    if (box) box.innerHTML = '<p class="xq-ok">' + esc(msg) + "</p>";
+    setTimeout(loadFriends, 900);
+  } catch (e) {
+    showError("xqFriendErr", e.message);
+  }
+}
+
+/* ---------------- 聊天 ---------------- */
+function openChat(id, username) {
+  chatPeer = { id: Number(id), username: username || "好友" };
+  chatMsgs = [];
+  chatLastId = 0;
+  view = "chat";
+  renderModal();
+}
+
+function chatItemHtml(m) {
+  const time = esc(String(m.created_at || "").slice(11, 16));
+  return '<div class="xq-bubble ' + (m.from_me ? "me" : "him") + '">' +
+    '<div class="xq-bubble-body">' + esc(m.body) + "</div>" +
+    '<div class="xq-bubble-time">' + time + "</div></div>";
+}
+
+function renderChatLog() {
+  const log = document.getElementById("xqChatLog");
+  if (!log) return;
+  log.innerHTML = chatMsgs.length ? chatMsgs.map(chatItemHtml).join("") :
+    '<p class="xq-tip">还没有消息，打个招呼吧。</p>';
+  log.scrollTop = log.scrollHeight;
+}
+
+async function loadMessages() {
+  if (!chatPeer) return;
+  try {
+    const data = await remote("GET", "/api/messages/" + chatPeer.id + (chatLastId ? "?after=" + chatLastId : ""));
+    if (!data.messages.length) return;
+    data.messages.forEach((m) => {
+      chatMsgs.push(m);
+      chatLastId = Math.max(chatLastId, m.id);
+    });
+    renderChatLog();
+    refreshUnread();
+    loadFriends();  // 更新列表里的未读与最近时间（不在好友页时无副作用）
+  } catch (e) {
+    showError("xqChatErr", e.message);
+  }
+}
+
+function startChatPoll() {
+  stopChatPoll();
+  chatTimer = setInterval(loadMessages, 3000);
+}
+
+function stopChatPoll() {
+  if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+}
+
+async function submitChat(form) {
+  if (!chatPeer) return;
+  showError("xqChatErr", "");
+  const body = String(form.body.value || "").trim();
+  if (!body) return;
+  try {
+    const data = await remote("POST", "/api/messages", { to: chatPeer.id, body });
+    form.body.value = "";
+    if (data.message) {
+      chatMsgs.push(data.message);
+      chatLastId = Math.max(chatLastId, data.message.id);
+      renderChatLog();
+    }
+  } catch (e) {
+    showError("xqChatErr", e.message);
+  }
+}
+
+/* ---------------- 未读数轮询 ---------------- */
+async function refreshUnread() {
+  if (!isLoggedIn()) { unreadTotal = 0; return; }
+  try {
+    const data = await remote("GET", "/api/messages/unread");
+    const next = data.total || 0;
+    if (next !== unreadTotal) {
+      unreadTotal = next;
+      renderChip();
+      if (view === "menu") renderModal();
+    }
+  } catch (e) { /* 网络抖动时忽略 */ }
+}
+
+function startUnreadPoll() {
+  stopUnreadPoll();
+  refreshUnread();
+  unreadTimer = setInterval(refreshUnread, 5000);
+}
+
+function stopUnreadPoll() {
+  if (unreadTimer) { clearInterval(unreadTimer); unreadTimer = null; }
+}
+
 function renderModal() {
   const mask = document.getElementById("xqMask");
   const body = document.getElementById("xqBody");
@@ -227,13 +426,17 @@ function renderModal() {
   else if (view === "password") body.innerHTML = passwordHtml();
   else if (view === "delete") body.innerHTML = deleteHtml();
   else if (view === "admin") body.innerHTML = adminHtml();
+  else if (view === "friends") body.innerHTML = friendsHtml();
+  else if (view === "chat") body.innerHTML = chatHtml();
   else { view = "auth"; body.innerHTML = authHtml(); }
 
   mask.hidden = false;
 
   if (view === "admin") loadAdminUsers();
+  if (view === "friends") loadFriends();
+  if (view === "chat") { renderChatLog(); loadMessages(); startChatPoll(); }
   setTimeout(() => {
-    const input = body.querySelector("input[name=username],input[name=q],input[name=old_password]");
+    const input = body.querySelector("input[name=username],input[name=q],input[name=old_password],input[name=body]");
     if (input) input.focus();
   }, 30);
 }
@@ -247,6 +450,7 @@ function openModal(nextView) {
 function closeModal() {
   const mask = document.getElementById("xqMask");
   if (mask) mask.hidden = true;
+  stopChatPoll();
   localStorage.setItem(GUEST_KEY, "1");
 }
 
@@ -286,7 +490,8 @@ async function submitSearch(form) {
     box.innerHTML = data.users.map((u) =>
       '<div class="xq-user-row"><span><b>' + esc(u.username) + "</b>" +
       (u.is_admin ? ' <span class="xq-chip-badge">管理员</span>' : "") +
-      '</span><span class="xq-tip">' + esc((u.created_at || "").slice(0, 10)) + "</span></div>"
+      '</span><span class="xq-user-ops"><span class="xq-tip">' + esc((u.created_at || "").slice(0, 10)) +
+      '</span><button class="xq-small" data-add-friend="' + esc(u.username) + '">加好友</button></span></div>'
     ).join("");
   } catch (e) {
     box.innerHTML = '<p class="xq-err">' + esc(e.message) + "</p>";
@@ -345,7 +550,8 @@ async function loadAdminUsers() {
 }
 
 async function onModalClick(e) {
-  const actEl = e.target.closest("[data-act],[data-view],[data-tab],[data-admin-del]");
+  const actEl = e.target.closest("[data-act],[data-view],[data-tab],[data-admin-del]," +
+    "[data-add-friend],[data-accept-req],[data-reject-req],[data-chat],[data-unfriend]");
   if (!actEl) return;
 
   if (actEl.dataset.tab) {
@@ -354,8 +560,43 @@ async function onModalClick(e) {
     return;
   }
   if (actEl.dataset.view) {
-    view = actEl.dataset.view;
+    const next = actEl.dataset.view;
+    if (next === "chat" && !chatPeer) return;
+    view = next;
     renderModal();
+    return;
+  }
+  if (actEl.dataset.addFriend) {
+    await submitAddFriend({ username: { value: actEl.dataset.addFriend } });
+    return;
+  }
+  if (actEl.dataset.acceptReq || actEl.dataset.rejectReq) {
+    const accept = !!actEl.dataset.acceptReq;
+    const rid = actEl.dataset.acceptReq || actEl.dataset.rejectReq;
+    actEl.disabled = true;
+    try {
+      await remote("POST", "/api/friends/respond", { request_id: Number(rid), accept });
+      await loadFriends();
+    } catch (err) {
+      alert(err.message);
+      actEl.disabled = false;
+    }
+    return;
+  }
+  if (actEl.dataset.chat) {
+    openChat(actEl.dataset.chat, actEl.dataset.chatName);
+    return;
+  }
+  if (actEl.dataset.unfriend) {
+    const name = actEl.dataset.unfriendName || "该好友";
+    if (!confirm("确定删除好友「" + name + "」？删除后互相不能发消息。")) return;
+    try {
+      await remote("DELETE", "/api/friends/" + actEl.dataset.unfriend);
+      if (chatPeer && chatPeer.id === Number(actEl.dataset.unfriend)) chatPeer = null;
+      await loadFriends();
+    } catch (err) {
+      alert(err.message);
+    }
     return;
   }
   if (actEl.dataset.adminDel) {
@@ -376,8 +617,13 @@ async function onModalClick(e) {
   else if (act === "guest") closeModal();
   else if (act === "auth") { authMode = "login"; openModal("auth"); }
   else if (act === "menu") openModal("menu");
+  else if (act === "messages") openModal("friends");
   else if (act === "logout") {
     clearSession();
+    stopUnreadPoll();
+    stopChatPoll();
+    unreadTotal = 0;
+    chatPeer = null;
     authMode = "login";
     view = "auth";
     closeModal();
@@ -391,6 +637,8 @@ function onModalSubmit(e) {
   if (form.id === "xqSearchForm") { e.preventDefault(); submitSearch(form); }
   if (form.id === "xqPwForm") { e.preventDefault(); submitPassword(form); }
   if (form.id === "xqDelForm") { e.preventDefault(); submitDelete(form); }
+  if (form.id === "xqAddFriendForm") { e.preventDefault(); submitAddFriend(form); }
+  if (form.id === "xqChatForm") { e.preventDefault(); submitChat(form); }
 }
 
 function buildDom() {

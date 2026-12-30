@@ -15,12 +15,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from server import routes_auth, routes_records, routes_users
+from server import routes_auth, routes_records, routes_social, routes_users
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-app = FastAPI(title="中国象棋网站 - 本地全栈版", version="0.13.0")
+app = FastAPI(title="中国象棋网站 - 本地全栈版", version="0.14.0")
 
 # 账号用 Authorization 头传 Token，不依赖 Cookie；放开本机/局域网跨域便于调试
 app.add_middleware(
@@ -33,11 +33,12 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": "0.13.0", "auth": True}
+    return {"ok": True, "version": "0.14.0", "auth": True}
 
 
 app.include_router(routes_auth.router)
 app.include_router(routes_users.router)
+app.include_router(routes_social.router)
 app.include_router(routes_records.router)
 
 # 静态页面必须最后挂载，否则会吃掉 /api 路由

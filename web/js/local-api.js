@@ -20,7 +20,7 @@ import {
 } from "../core/puzzles.js";
 import { isLoggedIn, remote } from "./account.js";
 
-const VERSION = "0.13.0-local";
+const VERSION = "0.14.0-local";
 
 // 皮卡鱼（KuihuaFish）WASM：主线程侧只负责排队和回落，计算全在 Worker 里
 const engine = createEngine();
@@ -172,8 +172,9 @@ async function puzzleAfterRed(g) {
     return failReset("没杀成，题目已重置，再试一次");
   }
 
-  // 2) 轮到黑方：引擎最强防守一步
+  // 2) 轮到黑方：引擎最强防守一步（闯关节奏要快，停顿给短一点）
   if (g.pos.side !== g.player_side) {
+    await aiPause(g, -320);
     await g.aiMove();
   }
 
@@ -271,6 +272,15 @@ const META = {
 // 让出一帧，先让界面把"正在思考"画出来再算
 const yieldFrame = () => new Promise((r) => setTimeout(r, 0));
 
+// AI 思考停顿（0.14.0）：等差越高停得越久，带一点随机抖动，避免每次都是同一个节奏。
+// 目的不是拖慢对局，而是给玩家"对手也在想"的呼吸感，不然秒回很像作弊。
+const AI_PAUSE = { 1: 520, 2: 650, 3: 780, 4: 950 };
+function aiPause(g, delta) {
+  const base = AI_PAUSE[Math.min(4, Math.max(1, Number(g.level) || 2))] || 650;
+  const ms = Math.max(220, base + Math.round((Math.random() - 0.5) * 180) + (delta || 0));
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 const handlers = {
   async "/api/meta"() {
     return META;
@@ -282,7 +292,11 @@ const handlers = {
     const g = new Game(side, level);
     GAMES.set(g.id, g);
     attachEngine(g); // 先挂引擎，再让 AI 先走，否则执黑那一步会用内置 AI
-    if (side === "b") await g.aiMove();
+    // 玩家执黑时 AI 已经先走了一步，界面要看到那一步（稍停一下，别一闪而过）
+    if (side === "b") {
+      await aiPause(g, -260);
+      await g.aiMove();
+    }
     // 玩家执黑时 AI 已经先走了一步，界面要看到那一步
     return g.state();
   },
@@ -297,7 +311,10 @@ const handlers = {
     // 闯关模式：黑方防守 + 杀势复核 + 走错重置，返回里带 puzzle_result
     if (g.puzzle) return puzzleAfterRed(g);
 
-    if (g.status === "playing" && g.pos.side !== g.player_side) await g.aiMove();
+    if (g.status === "playing" && g.pos.side !== g.player_side) {
+      await aiPause(g);
+      await g.aiMove();
+    }
     if (g.status !== "playing") await persistFinished(g);
     return g.state();
   },

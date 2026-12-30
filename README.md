@@ -28,6 +28,19 @@ python run.py                               # 或双击 启动.bat
 
 后端接口：`/api/auth/register|login|me|change-password|delete`、`/api/users/search`、`/api/admin/users`、`/api/records`。运行 `python tools/check_api.py` 可做接口冒烟测试。
 
+### 0.14.0 好友与私信
+
+登录后顶栏多一个「消息」按钮，有未读时显示红点数字（每 5 秒刷新一次）：
+
+- **加好友**：账号中心 →「好友与消息」，输入对方用户名发申请；对方在同样位置看到申请，可以同意或拒绝。双方互相申请会自动成为好友。
+- **聊天**：好友列表点「聊天」进入气泡式会话，3 秒自动收新消息，打开会话即把对方消息标为已读；对局进行中也能随时点开，不打断棋局。
+- **删除好友**：好友行右侧「删除」，删除后双方互相不能再发消息（历史消息保留在库里）。
+- 私信只允许好友之间发送，正文最多 500 字；未登录或游客模式下这部分入口不可见。
+
+AI 应答加了「思考停顿」：按对手强度 0.5~0.95 秒，并带 0~180ms 随机抖动，避免每步都一样快；残局闯关的黑方防守和执黑时的开局首着停顿略短，不影响刷题节奏。
+
+好友/私信接口：`GET /api/friends`、`POST /api/friends/request|respond`、`DELETE /api/friends/{id}`、`GET /api/messages/unread`、`GET /api/messages/{uid}?after=`、`POST /api/messages`。
+
 ### 让别的电脑 / 手机也能打开（局域网访问）
 
 默认 `python run.py` 只监听 `127.0.0.1`，**别的机器连不上**。要同网段的电脑、手机也能用：
