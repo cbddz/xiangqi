@@ -20,7 +20,7 @@ from server import routes_auth, routes_prefs, routes_records, routes_social, rou
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-app = FastAPI(title="中国象棋网站 - 本地全栈版", version="0.15.0")
+app = FastAPI(title="中国象棋网站 - 本地全栈版", version="0.16.0")
 
 # 账号用 Authorization 头传 Token，不依赖 Cookie；放开本机/局域网跨域便于调试
 app.add_middleware(
@@ -33,7 +33,7 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": "0.15.0", "auth": True}
+    return {"ok": True, "version": "0.16.0", "auth": True}
 
 
 app.include_router(routes_auth.router)

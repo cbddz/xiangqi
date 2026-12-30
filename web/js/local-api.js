@@ -20,7 +20,7 @@ import {
 } from "../core/puzzles.js";
 import { isLoggedIn, remote } from "./account.js";
 
-const VERSION = "0.15.0-local";
+const VERSION = "0.16.0-local";
 
 // 皮卡鱼（KuihuaFish）WASM：主线程侧只负责排队和回落，计算全在 Worker 里
 const engine = createEngine();

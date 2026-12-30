@@ -41,6 +41,7 @@
     evalData: null,     // 最近一次 /api/eval 的结果（AI 讲棋要读 best_why）
     puzzles: null,      // 残局闯关列表
     solved: [],         // 已通关题号
+    puzzleFilter: 0,    // 当前只看的档位（0 = 全部）
   };
 
   const SIDE_NAME = { r: "红方", b: "黑方" };
@@ -430,7 +431,7 @@
   }
 
   // ------------------------------------------------------------ 残局闯关
-  const LEVEL_TEXT = { 1: "一步杀", 2: "两步杀", 3: "组合杀" };
+  const LEVEL_TEXT = { 1: "一步杀", 2: "两步杀", 3: "三步杀" };
 
   async function loadPuzzles() {
     try {
@@ -454,24 +455,47 @@
       if (levels) levels.innerHTML = "";
       return;
     }
-    // 按难度分组统计，让人一眼看出从哪档练起
+    // 按难度分组统计，让人一眼看出从哪档练起；点档位可以只看这一档
     const byLv = {};
     ps.forEach((p) => { byLv[p.level] = (byLv[p.level] || 0) + 1; });
+    const filter = S.puzzleFilter || 0;
     if (levels) {
-      levels.innerHTML = Object.keys(byLv).sort().map((k) => {
+      const chips = Object.keys(byLv).sort().map((k) => {
         const done = ps.filter((p) => p.level == k && S.solved.indexOf(p.id) >= 0).length;
-        return '<span class="lv">' + (LEVEL_TEXT[k] || "杀法") + '<span>' + done + "/" + byLv[k] + "</span></span>";
+        return '<button class="lv' + (filter == k ? " on" : "") + '" data-lv="' + k + '">' +
+          (LEVEL_TEXT[k] || "杀法") + "<span>" + done + "/" + byLv[k] + "</span></button>";
       }).join("");
+      levels.innerHTML = '<button class="lv' + (filter ? "" : " on") + '" data-lv="0">全部<span>' +
+        S.solved.filter((id) => ps.some((p) => p.id === id)).length + "/" + ps.length + "</span></button>" + chips;
+      levels.querySelectorAll("button.lv").forEach((b) => {
+        b.onclick = () => {
+          S.puzzleFilter = Number(b.dataset.lv) || 0;
+          renderPuzzles();
+        };
+      });
     }
     const curId = S.game && S.game.puzzle ? S.game.puzzle.id : "";
+    const shown = filter ? ps.filter((p) => p.level == filter) : ps;
     list.innerHTML = "";
-    ps.forEach((p) => {
+    let lastLv = null;
+    shown.forEach((p) => {
+      // 一道道往下排太糊，按档位插一行小标题（一步杀 / 两步杀 / 三步杀）
+      if (p.level !== lastLv) {
+        lastLv = p.level;
+        const head = document.createElement("li");
+        head.className = "pz-group";
+        const done = ps.filter((q) => q.level === p.level && S.solved.indexOf(q.id) >= 0).length;
+        head.innerHTML = "<span>" + (LEVEL_TEXT[p.level] || "杀法") + "</span><span class=\"pz-gcount\">" +
+          done + "/" + byLv[p.level] + "</span>";
+        head.title = "这一档共 " + byLv[p.level] + " 道，已通关 " + done + " 道";
+        list.appendChild(head);
+      }
       const li = document.createElement("li");
       const done = S.solved.indexOf(p.id) >= 0;
       li.className = (done ? "done " : "") + (p.id === curId ? "active" : "");
       li.innerHTML = '<span class="pidx">' + p.id + "</span>" +
         '<span class="pname">' + p.name + "</span>" +
-        '<span class="pmeta">' + (LEVEL_TEXT[p.level] || "") + " · " + p.mate + " 手</span>";
+        '<span class="pmeta">' + p.mate + " 手</span>";
       li.title = "点这道题开始闯关（走错会重置本题）";
       li.addEventListener("click", () => startPuzzle(p.id));
       list.appendChild(li);
@@ -575,8 +599,7 @@
       return;
     }
     if (st.puzzle) {
-      if (tag) tag.textContent = "闯关模式 · " + (st.puzzle.level === 1 ? "一步杀" :
-        st.puzzle.level === 2 ? "两步杀" : "组合杀");
+      if (tag) tag.textContent = "闯关模式 · " + (LEVEL_TEXT[st.puzzle.level] || "杀法");
       lines.push("<b>" + st.puzzle.name + "</b>：" + (st.puzzle.tip || "") +
         (st.puzzle_moves_left ? "（大约 " + st.puzzle_moves_left + " 步内成杀）" : ""));
     } else if (tag) {

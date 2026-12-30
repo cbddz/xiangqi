@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>象棋 · 翻棋（暗棋）</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b9852f'/%3E%3Ctext x='32' y='44' font-size='38' text-anchor='middle' fill='%232a1c08' font-family='KaiTi,serif' font-weight='bold'%3E%E7%BF%BB%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css?v=42" />
+</head>
+<body data-page="banqi">
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">翻</span>
+        <div class="brand-text">
+          <h1>翻棋 · 暗棋</h1>
+          <p class="sub">32 枚棋子背面朝上 · 翻到就归你 · 吃掉对方老将即胜</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <nav class="pagenav">
+          <a href="index.html">AI 对弈</a>
+          <a href="puzzle.html">残局闯关</a>
+          <a class="active" href="fanqi.html">翻棋</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="bq-layout">
+      <section class="card bq-main">
+        <div class="bq-status" id="bqStatus">点任意一枚背面棋子开始</div>
+        <div class="bq-board" id="bqBoard" aria-label="翻棋棋盘"></div>
+        <div class="bq-ctrl">
+          <label class="bq-label">电脑棋力
+            <select id="bqLevel">
+              <option value="1">初级（只看眼前）</option>
+              <option value="2" selected>中级（看两步）</option>
+              <option value="3">高级（看三步）</option>
+            </select>
+          </label>
+          <button class="btn primary" id="bqNew" type="button">新局</button>
+          <button class="btn" id="bqUndo" type="button">悔棋</button>
+        </div>
+      </section>
+
+      <aside class="card bq-side">
+        <h2 class="card-title">怎么玩</h2>
+        <ol class="bq-rules">
+          <li>开局 32 枚棋子全部背面朝上，轮到你第一步先翻一枚——<b>翻开后这枚棋子就归你</b>。</li>
+          <li>轮到你时二选一：翻一枚没翻开的棋子，或者走一枚自己的棋子。</li>
+          <li>除炮以外，所有棋子只能横竖走 1 格；<b>炮</b>像车一样直线走任意格。</li>
+          <li>吃子按大小：将 &gt; 士 &gt; 象 &gt; 车 &gt; 马 &gt; 炮 &gt; 兵，同级不能互吃；<b>兵能吃将，将不能吃兵</b>。</li>
+          <li>炮吃子必须隔一个子（炮架），而且按大小只能吃到兵/卒。</li>
+          <li>吃掉对方的老将（帅/将）就赢；轮到自己一步都走不了也算输。</li>
+        </ol>
+        <div class="bq-info" id="bqInfo"></div>
+      </aside>
+    </main>
+  </div>
+  <script type="module" src="js/fanqi-page.js?v=42"></script>
+</body>
+</html>

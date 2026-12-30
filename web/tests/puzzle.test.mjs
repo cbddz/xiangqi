@@ -23,8 +23,8 @@ async function check(name, fn) {
 }
 
 // ---------------------------------------------------------------- 题库数据
-await check("题库 7 题、难度分组与文案齐全", () => {
-  assert.equal(PUZZLES.length, 7);
+await check("题库非空、难度三档齐、每题字段与文案齐全", () => {
+  assert.ok(PUZZLES.length >= 7, `题库至少 7 题，当前 ${PUZZLES.length}`);
   const levels = new Set(PUZZLES.map((p) => p.level));
   assert.deepEqual([...levels].sort(), [1, 2, 3]);
   for (const p of PUZZLES) {
@@ -36,7 +36,7 @@ await check("题库 7 题、难度分组与文案齐全", () => {
 
 await check("列表接口不泄露 fen/solution/tip", () => {
   const list = publicList();
-  assert.equal(list.length, 7);
+  assert.equal(list.length, PUZZLES.length);
   for (const item of list) {
     assert.equal(item.fen, undefined);
     assert.equal(item.solution, undefined);

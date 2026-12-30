@@ -502,9 +502,11 @@ select {
 /* ---------------------------------------------------------------- 残局闯关 */
 .puzzle-levels { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; }
 .puzzle-levels .lv {
-  font-size: 11px; padding: 2px 8px; border-radius: 10px;
+  font-family: inherit; font-size: 11px; padding: 3px 9px; border-radius: 10px; cursor: pointer;
   background: #1d232c; border: 1px solid #2a3038; color: #9aa3b2;
 }
+.puzzle-levels .lv:hover { border-color: #3a4552; color: #c8cfda; }
+.puzzle-levels .lv.on { background: #241f14; border-color: #8b6c2e; color: #e8c46a; }
 .puzzle-levels .lv span { color: #c9a227; margin-left: 4px; }
 .puzzle-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; max-height: 260px; overflow-y: auto; }
 .puzzle-list li {
@@ -514,16 +516,28 @@ select {
 }
 .puzzle-list li:hover { background: #1d232c; border-color: #3a4552; }
 .puzzle-list li.active { border-color: #8b6c2e; background: #241f14; }
-.puzzle-list li .pidx { font-size: 11px; color: #7c8496; width: 3.4em; }
-.puzzle-list li .pname { flex: 1; }
-.puzzle-list li .pmeta { font-size: 11px; color: #c9a227; }
+.puzzle-list li .pidx { font-size: 11px; color: #7c8496; width: 3.4em; flex: none; }
+.puzzle-list li .pname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.puzzle-list li .pmeta { font-size: 11px; color: #c9a227; flex: none; }
 .puzzle-list li.done .pname::after { content: " ✓"; color: #58c26a; }
 .puzzle-list li.empty { cursor: default; color: #7c8496; justify-content: center; }
+/* 0.16.0 题库 30 道：档位小标题行（不是题，别做成可点卡片） */
+.puzzle-list li.pz-group {
+  cursor: default; padding: 9px 2px 3px; background: none; border: none; border-radius: 0;
+  border-bottom: 1px solid #262d36; font-size: 12px; letter-spacing: .4px; color: #8d96a6;
+}
+.puzzle-list li.pz-group:hover { background: none; border-color: #262d36; border-bottom-color: #3a4552; }
+.puzzle-list li.pz-group > span:first-child { color: #c9a227; }
+.puzzle-list li.pz-group .pz-gcount { margin-left: auto; color: #6f7787; font-variant-numeric: tabular-nums; }
 
 /* 闯关页（puzzles.html）：题目列表就是主内容，放开高度限制、行距宽松一点 */
 body[data-page="puzzle"] .puzzle-list { max-height: none; gap: 6px; }
 body[data-page="puzzle"] .puzzle-list li { padding: 9px 11px; font-size: 13.5px; }
 body[data-page="puzzle"] .card.grow { flex: 1 1 auto; }
+/* 宽屏 30 道题别把整页拉成几屏：卡片里内部滚动，档位筛选还能收窄 */
+@media (min-width: 901px) {
+  body[data-page="puzzle"] .puzzle-list { max-height: min(60vh, 620px); }
+}
 
 /* 静态版：顶栏「残局闯关」还没迁过来，先做成不可点的占位（0.10.0） */
 .pagenav .soon {
@@ -700,4 +714,70 @@ body[data-page="puzzle"] .card.grow { flex: 1 1 auto; }
   .xq-grid { grid-template-columns: 1fr; }
   .xq-chip { max-width: 112px; padding: 5px 9px; }
   .game-del { opacity: 1; }
+}
+
+/* ================= 翻棋（暗棋） ================= */
+.bq-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 16px; max-width: 1180px; margin: 16px auto 44px; padding: 0 16px;
+  align-items: start;
+}
+.bq-main { padding: 14px 16px 16px; }
+.bq-status {
+  min-height: 22px; margin: 2px 2px 12px; color: var(--text-dim, #b9b2a6);
+  font-size: 13.5px; line-height: 1.5;
+}
+.bq-board {
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px;
+  padding: 8px; border-radius: 14px;
+  background: linear-gradient(180deg, #3a2c1d, #2b2116);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 26px rgba(0, 0, 0, .35);
+}
+.bq-cell {
+  aspect-ratio: 1 / 1; width: 100%; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .03); color: inherit; font-family: "KaiTi", "STKaiti", serif;
+  font-size: clamp(15px, 2.4vw, 26px); font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .08s ease, box-shadow .15s ease, background .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.bq-cell:active { transform: scale(.96); }
+.bq-empty { cursor: default; background: rgba(0, 0, 0, .18); }
+.bq-hidden {
+  cursor: pointer;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, .05) 0 4px, transparent 4px 8px),
+    radial-gradient(circle at 50% 45%, #8a6634, #5d4322 70%);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25), 0 2px 6px rgba(0, 0, 0, .35);
+}
+.bq-piece {
+  background: radial-gradient(circle at 38% 32%, #f7e6c8, #e2c79b 65%, #c9a878);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .18), 0 3px 8px rgba(0, 0, 0, .35);
+  color: #2a1c08;
+}
+.bq-piece.bq-red { color: #b52a20; }
+.bq-piece.bq-black { color: #1b1b1f; }
+.bq-sel { box-shadow: 0 0 0 3px #f5c451, 0 3px 10px rgba(245, 196, 81, .5); }
+.bq-target { box-shadow: inset 0 0 0 3px rgba(120, 220, 150, .75); }
+.bq-last { animation: bqPulse .9s ease-out 1; }
+@keyframes bqPulse {
+  0% { box-shadow: 0 0 0 4px rgba(245, 196, 81, .85); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 196, 81, 0); }
+}
+.bq-ctrl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.bq-label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim, #b9b2a6); }
+.bq-side { padding: 16px; }
+.bq-rules { margin: 10px 0 14px; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #d9d3c6; }
+.bq-rules li { margin-bottom: 6px; }
+.bq-info { border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 10px; font-size: 13px; }
+.bq-row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: #cfc8ba; }
+.bq-row b { color: #f0e6d2; font-weight: 600; }
+.bq-over { color: #f5c451; }
+
+@media (max-width: 900px) {
+  .bq-layout { grid-template-columns: minmax(0, 1fr); margin: 10px auto 30px; padding: 0 10px; }
+  .bq-main { padding: 10px 10px 12px; }
+  .bq-board { gap: 4px; padding: 6px; }
+  .bq-cell { border-radius: 8px; }
+  .bq-side { order: 3; }
 }

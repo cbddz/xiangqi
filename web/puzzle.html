@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>残局闯关 · 象棋 AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b9852f'/%3E%3Ctext x='32' y='44' font-size='38' text-anchor='middle' fill='%232a1c08' font-family='KaiTi,serif' font-weight='bold'%3E%E8%B1%A1%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/style.css?v=40" />
+  <link rel="stylesheet" href="css/style.css?v=42" />
 </head>
 <body data-page="puzzle">
   <div class="app">
@@ -14,13 +14,14 @@
         <span class="logo">象</span>
         <div class="brand-text">
           <h1>残局闯关 · 杀法训练</h1>
-          <p class="sub">一步杀 / 两步杀 / 组合杀 · 走错自动重置</p>
+          <p class="sub">一步杀 / 两步杀 / 三步杀 · 共 30 道 · 走错自动重置</p>
         </div>
       </div>
       <div class="topbar-right">
         <nav class="pagenav">
           <a href="index.html">AI 对弈</a>
           <span class="active">残局闯关</span>
+          <a href="fanqi.html">翻棋</a>
         </nav>
         <div class="engine-badge" id="engineBadge">引擎状态检测中…</div>
       </div>
@@ -33,11 +34,11 @@
           <button class="card-head card-toggle-btn" type="button">
             <h2 class="card-title">题库</h2>
             <span class="card-head-right">
-              <span class="puzzle-levels" id="puzzleLevels"></span>
               <span class="chev">⌄</span>
             </span>
           </button>
           <div class="card-body">
+            <div class="puzzle-levels" id="puzzleLevels"></div>
             <ul class="puzzle-list" id="puzzleList">
               <li class="empty">题目加载中…</li>
             </ul>
@@ -127,10 +128,10 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="js/board.js?v=40"></script>
-  <script src="js/board3d.js?v=40"></script>
-  <script type="module" src="js/local-api.js?v=40"></script>
-  <script type="module" src="js/ui-prefs.js?v=40"></script>
-  <script type="module" src="js/app.js?v=40"></script>
+  <script src="js/board.js?v=42"></script>
+  <script src="js/board3d.js?v=42"></script>
+  <script type="module" src="js/local-api.js?v=42"></script>
+  <script type="module" src="js/ui-prefs.js?v=42"></script>
+  <script type="module" src="js/app.js?v=42"></script>
 </body>
 </html>
