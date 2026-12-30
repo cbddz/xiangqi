@@ -126,7 +126,7 @@ await check("Facade: /api/meta", async () => {
   assert.equal(m.ai, "pikafish");
   assert.equal(m.engine.name.includes("WebAssembly"), true);
   assert.equal(m.levels.length, 4);
-  assert.ok(m.version.includes("static"));
+  assert.ok(/static|local/.test(m.version));
 });
 
 await check("Facade: /api/new → /api/move → 状态一致", async () => {

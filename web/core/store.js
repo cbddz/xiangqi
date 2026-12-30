@@ -50,3 +50,8 @@ export function load(id) {
   if (!found) throw new Error("棋谱不存在");
   return found;
 }
+
+// 删除一盘本地棋谱（游客模式/未连后端时使用）
+export function remove(id) {
+  writeAll(readAll().filter((g) => g.id !== id));
+}

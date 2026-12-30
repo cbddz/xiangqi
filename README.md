@@ -16,6 +16,18 @@ python run.py                               # 或双击 启动.bat
 
 > 端口被占用就换一个：`python run.py --port 8080`
 
+### 0.13.0 账号模式与游客模式
+
+从 0.13.0 起，`python run.py` 启动的是**本地全栈版**：同一个 `8000` 端口同时提供象棋页面、账号接口和 SQLite 数据库。
+
+- **游客模式**：不登录也能下棋、闯关、看复盘；棋谱只保存在当前浏览器 localStorage，清除浏览器数据会丢失。
+- **登录模式**：可注册账号、搜索用户、修改密码、注销账号；对局结束后棋谱自动保存到本机 `data/xiangqi.db`，历史列表可删除。
+- **管理员**：第一个注册的账号自动成为管理员，可在「用户菜单 → 用户管理」查看/删除用户；删除用户会级联删除其棋谱。
+- 密码使用 PBKDF2-SHA256 加盐哈希，数据库不保存明文密码；登录 Token 用 HMAC 签名，密钥在 `data/secret.key`。
+- 账号服务只在运行 `run.py` 的电脑开机且程序未关闭时可用；电脑关机、休眠或停止程序后，本机/局域网账号接口不可用。纯静态页面仍可放到 GitHub Pages 供游客下棋，但 HTTPS 静态站不能直接调用你电脑上的 `127.0.0.1` 接口，因此账号版演示请直接访问 `http://本机IP:8000`。
+
+后端接口：`/api/auth/register|login|me|change-password|delete`、`/api/users/search`、`/api/admin/users`、`/api/records`。运行 `python tools/check_api.py` 可做接口冒烟测试。
+
 ### 让别的电脑 / 手机也能打开（局域网访问）
 
 默认 `python run.py` 只监听 `127.0.0.1`，**别的机器连不上**。要同网段的电脑、手机也能用：
@@ -103,9 +115,16 @@ xiangqi/
 │   ├── opening.py     # 开局识别：按着法前缀匹配 20 余种常见布局
 │   ├── puzzles.py     # 残局闯关题库（由 tools/build_puzzles.py 引擎验证生成）
 │   ├── explain.py     # AI 讲棋：把一步棋翻译成人话（吃子/将军/解将/中炮/出车…）
-│   ├── store.py       # 棋谱持久化（现在 JSON，换 MySQL 只改这里）
-│   └── main.py        # FastAPI 路由
-├── static/
+│   ├── store.py       # 旧版 JSON 棋谱持久化
+│   └── main.py        # 旧版 Python 引擎路由（保留参考）
+├── server/            # 0.13.0 账号后端：SQLite、密码哈希、Token、用户/棋谱路由
+├── webapp.py          # 0.13.0 启动入口：托管 web/ 页面 + 账号/棋谱 API
+├── web/               # 当前前端（纯静态象棋 + WASM 皮卡鱼；由 webapp 同源托管）
+│   ├── index.html     # AI 对弈页
+│   ├── puzzle.html    # 残局闯关页
+│   ├── core/          # 规则、记谱、AI、复盘、题库、localStorage 棋谱
+│   └── js/            # 棋盘渲染、接口门面、账号弹窗与交互
+├── static/            # 早期 Python 版页面（保留参考，当前入口以 web/ 为准）
 │   ├── index.html       # AI 对弈页（/）
 │   ├── puzzles.html     # 残局闯关页（/puzzle），同一套棋盘/讲棋，侧栏换成题目列表
 │   ├── css/style.css
@@ -135,8 +154,8 @@ xiangqi/
 ├── versions/          # 版本快照存档 + manifest.json
 ├── VERSION            # 当前版本号
 ├── CHANGELOG.md       # 版本记录
-├── data/games/        # 棋谱
-└── run.py
+├── data/xiangqi.db    # 0.13.0 SQLite 数据库（首次运行自动创建，不提交 git）
+└── run.py             # 启动脚本，内部加载 webapp:app
 ```
 
 ## 五、HTTP 接口
@@ -154,8 +173,14 @@ xiangqi/
 | GET | `/api/puzzle/list` | 残局题库（不含解法）+ 已通关题号 + 难度档位 |
 | POST | `/api/puzzle/start` | 开始一道残局题 `{id:"p01"}` |
 | POST | `/api/puzzle/hint` | 这道题的思路（tip）、首着与杀棋步数 |
-| GET | `/api/games` | 历史棋谱列表 |
+| GET | `/api/games` | 历史棋谱列表（登录时读 SQLite，游客由浏览器本地接管） |
 | GET | `/api/games/{id}` | 单个棋谱 |
+| POST | `/api/auth/register` / `/api/auth/login` | 注册 / 登录，返回 HMAC Token 和用户信息 |
+| GET | `/api/auth/me` | 当前登录用户 |
+| POST | `/api/auth/change-password` / `/api/auth/delete` | 修改密码 / 注销账号 |
+| GET | `/api/users/search?q=` | 按用户名搜索用户 |
+| GET/DELETE | `/api/admin/users[/{id}]` | 管理员用户列表 / 删除用户 |
+| POST/GET/PUT/DELETE | `/api/records[/{id}]` | 云端棋谱新增或更新、列表、详情、改备注、删除 |
 
 坐标系：`[row, col]`，row 0 在顶端（黑方底线），row 9 在底端（红方底线）。
 
@@ -186,6 +211,10 @@ python tools/test_opening.py  # 开局识别回归（中炮 / 屏风马 / 顺手
 python tools/test_explain.py   # AI 讲棋回归（中炮 / 起马 / 挺兵 / 解将 等 9 条用例）
 python tools/verify_puzzles.py # 题库体检：逐题走完整条杀路，确认最后真的是「将死」
 python tools/build_puzzles.py  # 题库编译器（改题后重跑，输出 app/puzzles.py）
+python tools/check_api.py      # 0.13.0 账号/权限/棋谱 CRUD 接口冒烟测试
+node web/tests/core.test.mjs   # 前端规则测试
+node web/tests/game.test.mjs   # 前端对局与接口门面测试
+node web/tests/puzzle.test.mjs # 残局闯关测试
 # tools/prep_audio.py、tools/make_sfx.py 是音效阶段的产物，0.6.4 起不再需要跑
 ```
 
@@ -305,7 +334,9 @@ node web/tests/engine.probe.cjs
 GPL-3.0，作者「小葵花下棋」（<https://kuihuaqi.cn>），上游源码 <https://github.com/official-pikafish/Pikafish>
 与 <https://github.com/fairy-stockfish/Fairy-Stockfish>；完整补丁与编译说明见 `web/vendor/kuihuafish/SOURCE.md`。
 
-还没迁：残局闯关题库（顶栏按钮是占位）、大模型讲棋。
+残局闯关已在 0.12.0 迁入纯静态版：独立页面 `puzzle.html`，题库在 `web/core/puzzles.js`，
+黑方由皮卡鱼最强防守、红方走后实时复核杀势，通关记录存浏览器 localStorage；手机端已做响应式适配。
+尚未迁：大模型讲棋。
 胜率条仍用「子力 + 位置」快速估算：皮卡鱼的 cp 在中国象棋里尺度偏大（开局就 +400 上下、WDL 常报 1000/0/0，
 原生 `pikafish.exe` 也这样），直接套 logistic 会一路显示"红方必胜"，所以只借它的**最佳着法与候选**做讲棋和求助。
 

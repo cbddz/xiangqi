@@ -25,6 +25,9 @@ export class Game {
     this.no_capture = 0;
     this.rep = {};
     this.ai_engine = null;
+    // 残局闯关：puzzle 为题目元信息（null = 普通对局），puzzle_moves_left 为引擎复核的剩余杀步
+    this.puzzle = null;
+    this.puzzle_moves_left = null;
     // 由外层（local-api）注入的异步选点函数：接了皮卡鱼 WASM 就用引擎，没接就用内置 AI
     // 签名：(pos, level) => Promise<move | null>
     this.pickMove = null;
@@ -43,6 +46,17 @@ export class Game {
       const key = item.fen_after.split(/\s+/).slice(0, 2).join(" ");
       this.rep[key] = (this.rep[key] || 0) + 1;
     }
+    this.countRep();
+  }
+
+  // 残局走错后整题重置：回到初始 FEN、清空历史与终局状态（保留同一局 id 和题目信息）
+  loadFen(fen) {
+    this.pos = parseFen(fen);
+    this.history = [];
+    this.status = "playing";
+    this.reason = "";
+    this.no_capture = 0;
+    this.rep = {};
     this.countRep();
   }
 
@@ -219,8 +233,16 @@ export class Game {
         this.status === "playing" && side === this.player_side ? moveMap(this.pos) : {},
       move_texts: moveTexts,
       opening: classify(this.history.map((h) => h.move)),
-      puzzle: null,
-      puzzle_moves_left: null,
+      puzzle: this.puzzle
+        ? {
+            id: this.puzzle.id,
+            name: this.puzzle.name,
+            level: this.puzzle.level,
+            mate: this.puzzle.mate,
+            tip: this.puzzle.tip,
+          }
+        : null,
+      puzzle_moves_left: this.puzzle_moves_left,
       ai_engine: this.ai_engine || "builtin",
       evaluator: "static",
     };

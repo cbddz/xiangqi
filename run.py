@@ -36,7 +36,7 @@ def main():
     args = parser.parse_args()
 
     print("=" * 56)
-    print("  象棋 · AI 对弈与助教")
+    print("  象棋 0.13.0 · 游客对弈 + 账号/云棋谱")
     if args.host in ("0.0.0.0", "::"):
         print("  本机访问： http://127.0.0.1:%d" % args.port)
         print("  局域网访问： http://%s:%d" % (lan_ip(), args.port))
@@ -45,7 +45,7 @@ def main():
         print("  打开浏览器访问： http://%s:%d" % (args.host, args.port))
         print("  想让别的电脑访问： python run.py --host 0.0.0.0")
     print("=" * 56)
-    uvicorn.run("app.main:app", host=args.host, port=args.port, reload=args.reload)
+    uvicorn.run("webapp:app", host=args.host, port=args.port, reload=args.reload)
 
 
 if __name__ == "__main__":

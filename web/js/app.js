@@ -262,6 +262,8 @@
       if (st && side === st.player_side) return SIDE_NAME[side] + " · 你";
       // 还没开题（闯关页刚进来或刚返回列表）：不写“AI”，免得误以为已经在跟电脑下
       if (!st) return SIDE_NAME[side] + (isPuzzlePage ? (side === "r" ? " · 你" : " · 对手") : " · AI");
+      // 闯关里黑方是引擎最强防守，不显示「初级/高级」这类对弈难度名，避免误解
+      if (st.puzzle && side !== st.player_side) return SIDE_NAME[side] + " · 引擎防守";
       return SIDE_NAME[side] + " · AI" + (st.level ? "（" + (LEVEL_NAME[st.level] || "") + "）" : "");
     };
     const activeSide = S.preview ? null : (st && st.status === "playing" ? st.side : null);
@@ -1015,9 +1017,26 @@
         const li = document.createElement("li");
         // 老棋谱存盘时写的还是「将死」，这里统一显示成「绝杀」
         const res = (g.result_text || "进行中").replace("将死", "绝杀");
-        li.innerHTML = "<span>" + res + "</span>" +
+        li.innerHTML = "<span class=\"game-res\">" + res + "</span>" +
           '<span class="t">' + (g.created || "").slice(5, 16) + "</span>";
         li.addEventListener("click", () => loadRecord(g.id));
+
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "game-del";
+        del.textContent = "删除";
+        del.title = "删除这局棋谱";
+        del.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (!confirm("确定删除这局棋谱？")) return;
+          try {
+            await api("/api/games/delete", { id: g.id });
+            await refreshGames();
+          } catch (err) {
+            alert("删除失败：" + err.message);
+          }
+        });
+        li.appendChild(del);
         list.appendChild(li);
       });
     } catch (err) {
@@ -1182,6 +1201,10 @@
   renderAll();
   refreshGames();      // 闯关页没有「历史棋谱」卡，函数内部会直接返回
   loadPuzzles();       // 对弈页没有题目列表，同样安全跳过
+
+  // 登录/退出/棋谱入库后自动刷新历史列表
+  window.addEventListener("xq-auth-change", refreshGames);
+  window.addEventListener("xq-games-changed", refreshGames);
 
   // 调试入口：浏览器控制台可直接读写对局状态，方便排查与自动化测试
   window.__XQ = {

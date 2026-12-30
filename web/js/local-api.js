@@ -15,8 +15,12 @@ import { chooseMoves } from "../core/ai.js";
 import { Game, GAMES, getGame } from "../core/game.js";
 import { createEngine, scoreCp } from "../core/engine.js";
 import * as store from "../core/store.js";
+import {
+  LEVEL_NAME as PUZZLE_LEVEL_NAME, getPuzzle, publicList as puzzlePublicList,
+} from "../core/puzzles.js";
+import { isLoggedIn, remote } from "./account.js";
 
-const VERSION = "0.11.1-static";
+const VERSION = "0.13.0-local";
 
 // 皮卡鱼（KuihuaFish）WASM：主线程侧只负责排队和回落，计算全在 Worker 里
 const engine = createEngine();
@@ -78,6 +82,142 @@ function attachEngine(g) {
   };
 }
 
+// ---------------------------------------------------------------- 残局闯关
+// 通关记录：静态版没有后端数据库，用 localStorage 持久化（换浏览器/清缓存会丢）
+const SOLVED_KEY = "xq_solved_puzzles_v1";
+
+function loadSolved() {
+  try {
+    if (typeof localStorage === "undefined") return new Set();
+    const arr = JSON.parse(localStorage.getItem(SOLVED_KEY) || "[]");
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) {
+    return new Set();
+  }
+}
+
+const solvedPuzzles = loadSolved();
+
+function persistSolved() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(SOLVED_KEY, JSON.stringify([...solvedPuzzles]));
+    }
+  } catch (e) { /* 隐私模式等场景写不进就算了，本次会话内仍有效 */ }
+}
+
+// 闯关里的黑方是「最强防守」，不吃难度分级：深度 14、只取最优着
+function attachPuzzleEngine(g) {
+  g.pickMove = async (pos) => {
+    try {
+      const r = await engine.search({ fen: toFen(pos), depth: 14, multipv: 1 }, 25000);
+      const line = (r.lines || [])[0];
+      if (line && line.pv && line.pv.length) {
+        const mv = uciToMove(line.pv[0]);
+        const legal = legalMoves(pos);
+        if (legal.some((m) => m[0] === mv[0] && m[1] === mv[1] && m[2] === mv[2] && m[3] === mv[3])) {
+          g.ai_engine = "pikafish-wasm";
+          return mv;
+        }
+      }
+    } catch (e) {
+      // 回落内置 AI
+    }
+    g.ai_engine = "builtin";
+    return null;
+  };
+}
+
+// 引擎复核「当前红方是否仍有强制杀势」。
+// 返回：正数=N 步内可杀（红视角）；0/负数=杀势已丢；undefined=引擎暂不可用（调用方应宽容放行）。
+async function redMateIn(pos, depth = 12) {
+  let r;
+  try {
+    r = await engine.search({ fen: toFen(pos), depth, multipv: 1 }, 20000);
+  } catch (e) {
+    return undefined;
+  }
+  const line = (r.lines || [])[0];
+  if (!line || line.mate == null) return null;
+  // UCI 的 mate 是相对「当前行棋方」的，判题点通常轮到红；统一换算成红视角
+  return pos.side === RED ? line.mate : -line.mate;
+}
+
+// 红方走完并由黑方防守后的闯关判题（对照 app/main.py::_puzzle_judge）。
+// 不比对玩家走的是不是标准答案，只看：是否绝杀 / 是否超步数 / 引擎是否还认为有杀。
+async function puzzleAfterRed(g) {
+  const p = getPuzzle(g.puzzle.id);
+
+  const failReset = (msg) => {
+    g.loadFen(p.fen);
+    g.puzzle_moves_left = p.mate;
+    return {
+      ...g.state(),
+      puzzle_result: "fail",
+      puzzle_msg: msg,
+    };
+  };
+
+  // 1) 终局：红胜=通关，其余（被反杀/和棋）重置
+  if (g.status !== "playing") {
+    if (g.status === "red_win") {
+      solvedPuzzles.add(p.id);
+      persistSolved();
+      return {
+        ...g.state(),
+        puzzle_result: "win",
+        puzzle_msg: "通关！" + (g.reason === "将死" ? "绝杀" : g.reason || "绝杀"),
+      };
+    }
+    return failReset("没杀成，题目已重置，再试一次");
+  }
+
+  // 2) 轮到黑方：引擎最强防守一步
+  if (g.pos.side !== g.player_side) {
+    await g.aiMove();
+  }
+
+  if (g.status !== "playing") {
+    if (g.status === "red_win") {
+      solvedPuzzles.add(p.id);
+      persistSolved();
+      return {
+        ...g.state(),
+        puzzle_result: "win",
+        puzzle_msg: "通关！" + (g.reason === "将死" ? "绝杀" : g.reason || "绝杀"),
+      };
+    }
+    return failReset("没杀成，题目已重置，再试一次");
+  }
+
+  // 3) 步数上限：mate*2+2 手（含黑方防守），超了重置
+  if (g.history.length > p.mate * 2 + 2) {
+    return failReset("步数已经超了，题目已重置");
+  }
+
+  // 4) 引擎复核杀势
+  const mateRed = await redMateIn(g.pos);
+  if (mateRed === undefined) {
+    // 引擎还没就绪/超时：不能误判玩家走错，先放行
+    g.puzzle_moves_left = p.mate;
+    return {
+      ...g.state(),
+      puzzle_result: "playing",
+      puzzle_msg: "引擎还在加载，先按你的杀法继续",
+    };
+  }
+  if (mateRed === null || mateRed <= 0) {
+    return failReset("这一步把杀势走丢了，题目已重置");
+  }
+
+  g.puzzle_moves_left = mateRed;
+  return {
+    ...g.state(),
+    puzzle_result: "playing",
+    puzzle_msg: `还在杀势上，继续（大约 ${mateRed} 步内要绝杀）`,
+  };
+}
+
 
 function advantageText(cp) {
   const a = Math.abs(cp);
@@ -87,6 +227,23 @@ function advantageText(cp) {
   if (a < 350) return side + "优势明显";
   if (a < 800) return side + "大优";
   return cp > 0 ? "红方胜势" : "黑方胜势";
+}
+
+// 对局结束：游客写 localStorage；登录用户同时入库到本机 SQLite。
+// 云端失败不能影响对局界面，只在控制台留痕并仍保留本地副本。
+async function persistFinished(g) {
+  const rec = g.record();
+  store.save(rec);
+  if (isLoggedIn()) {
+    try {
+      await remote("POST", "/api/records", rec);
+    } catch (e) {
+      console.warn("云端棋谱保存失败，已保留本地副本：", e.message);
+    }
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("xq-games-changed"));
+  }
 }
 
 const META = {
@@ -136,8 +293,12 @@ const handlers = {
     if (!src || !dst || src.length !== 2 || dst.length !== 2) throw new Error("坐标格式错误");
     await yieldFrame();
     g.play([src[0], src[1], dst[0], dst[1]]);
+
+    // 闯关模式：黑方防守 + 杀势复核 + 走错重置，返回里带 puzzle_result
+    if (g.puzzle) return puzzleAfterRed(g);
+
     if (g.status === "playing" && g.pos.side !== g.player_side) await g.aiMove();
-    if (g.status !== "playing") store.save(g.record());
+    if (g.status !== "playing") await persistFinished(g);
     return g.state();
   },
 
@@ -150,7 +311,7 @@ const handlers = {
   async "/api/resign"(body) {
     const g = getGame(body.game_id);
     g.resign();
-    store.save(g.record());
+    await persistFinished(g);
     return g.state();
   },
 
@@ -261,12 +422,63 @@ const handlers = {
   },
 
   async "/api/games"() {
+    if (isLoggedIn()) {
+      const data = await remote("GET", "/api/records");
+      return { games: data.records || [] };
+    }
     return { games: store.listGames() };
   },
 
+  // 删除棋谱：登录走后端 DELETE，游客删 localStorage
+  async "/api/games/delete"(body) {
+    const id = body && body.id;
+    if (!id) throw new Error("缺少棋谱 id");
+    if (isLoggedIn()) {
+      await remote("DELETE", "/api/records/" + encodeURIComponent(id));
+    } else {
+      store.remove(id);
+    }
+    return { ok: true };
+  },
+
   async "/api/puzzle/list"() {
-    // 静态版 M2 只上线对弈页，题库（杀法训练）在 M4 才迁过来
-    return { puzzles: [], solved: [], levels: [], note: "静态版正在迁题库" };
+    return {
+      puzzles: puzzlePublicList(),
+      solved: [...solvedPuzzles],
+      levels: Object.keys(PUZZLE_LEVEL_NAME)
+        .sort()
+        .map((v) => ({ value: Number(v), label: PUZZLE_LEVEL_NAME[v] })),
+    };
+  },
+
+  async "/api/puzzle/start"(body) {
+    const p = getPuzzle(body.id);
+    if (!p) throw new Error("没有这道题");
+    // 闯关固定玩家执红、黑方由最强引擎防守；level=4 仅用于内置 AI 回落
+    const g = new Game("r", 4, p.fen);
+    GAMES.set(g.id, g);
+    g.puzzle = {
+      id: p.id, name: p.name, level: p.level, mate: p.mate, tip: p.tip,
+    };
+    g.puzzle_moves_left = p.mate;
+    attachPuzzleEngine(g);
+    return g.state();
+  },
+
+  async "/api/puzzle/hint"(body) {
+    const g = getGame(body.game_id);
+    if (!g.puzzle) throw new Error("当前不是闯关模式");
+    const p = getPuzzle(g.puzzle.id);
+    const start = parseFen(p.fen);
+    const mv = uciToMove(p.solution);
+    return {
+      tip: p.tip,
+      move: moveText(start.board, mv),
+      plain: movePlain(start.board, mv),
+      src: [mv[0], mv[1]],
+      dst: [mv[2], mv[3]],
+      mate: p.mate,
+    };
   },
 };
 
@@ -279,8 +491,18 @@ const local = {
   async handle(path, body) {
     const p = pathOf(path);
     const fn = handlers[p];
-    if (!fn) throw new Error("静态版暂不支持：" + p);
-    return fn(body || {});
+    if (fn) return fn(body || {});
+
+    // /api/games/{id} 详情：登录用户读数据库，游客读 localStorage
+    if (p.startsWith("/api/games/")) {
+      const id = decodeURIComponent(p.slice("/api/games/".length));
+      if (isLoggedIn()) {
+        return remote("GET", "/api/records/" + encodeURIComponent(id));
+      }
+      return store.load(id);
+    }
+
+    throw new Error("当前模式暂不支持：" + p);
   },
   async get(path) {
     return local.handle(path, {});

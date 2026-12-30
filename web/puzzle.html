@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>残局闯关 · 象棋 AI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b9852f'/%3E%3Ctext x='32' y='44' font-size='38' text-anchor='middle' fill='%232a1c08' font-family='KaiTi,serif' font-weight='bold'%3E%E8%B1%A1%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css?v=38" />
+</head>
+<body data-page="puzzle">
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">象</span>
+        <div>
+          <h1>残局闯关 · 杀法训练</h1>
+          <p class="sub">一步杀 / 两步杀 / 组合杀 · 走错自动重置，提示只给首着</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <nav class="pagenav">
+          <a href="index.html">AI 对弈</a>
+          <span class="active">残局闯关</span>
+        </nav>
+        <div class="engine-badge" id="engineBadge">引擎状态检测中…</div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="board-area">
+        <div class="side-tag top" id="tagTop">黑方 · 对手</div>
+        <div class="canvas-box">
+          <canvas id="board" width="576" height="638"></canvas>
+          <div class="fx-layer" id="fxLayer"></div>
+        </div>
+        <div class="side-tag bottom" id="tagBottom">红方 · 你</div>
+
+        <div class="evalbar">
+          <div class="evalbar-head">
+            <span class="evalbar-title" title="闯关时这里仍显示红方胜率估算；是否成杀以引擎复核和终局为准。">实时胜率</span>
+            <span class="evalbar-adv" id="evalAdv"></span>
+          </div>
+          <div class="evalbar-track">
+            <div class="evalbar-fill" id="evalFill"></div>
+            <div class="evalbar-mid"></div>
+          </div>
+          <div class="evalbar-foot">
+            <span class="evalbar-left" id="evalLeft">红 50%</span>
+            <span class="evalbar-right" id="evalRight">50% 黑</span>
+          </div>
+          <div class="evalbar-best" id="evalBest"></div>
+          <div class="evalbar-wdl" id="evalWdl"></div>
+        </div>
+
+        <div class="status-bar" id="statusBar">从右侧题目列表挑一道开始：红方先走，把黑将绝杀</div>
+
+        <div class="coach" id="coachCard">
+          <div class="coach-head">
+            <span class="coach-title">闯关提示</span>
+            <span class="coach-tag" id="coachTag"></span>
+          </div>
+          <div class="coach-body" id="coachBody">选一道题开始后，这里会显示题目思路；卡住时可点「提示首着」。</div>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">题库</h2>
+            <span class="puzzle-levels" id="puzzleLevels"></span>
+          </div>
+          <ul class="puzzle-list" id="puzzleList">
+            <li class="empty">题目加载中…</li>
+          </ul>
+          <div class="row buttons" style="margin-top:12px">
+            <button class="btn primary" id="btnPuzzleHint" disabled>提示首着</button>
+            <button class="btn" id="btnPuzzleExit" disabled>退出本题</button>
+          </div>
+          <p class="legend" style="margin-top:10px">
+            判题不背固定答案：你走出绝杀即通关；若把杀势走丢、被黑方化解或超过限定步数，题目会自动重置。
+          </p>
+        </div>
+
+        <div class="card grow">
+          <div class="card-head">
+            <h2 class="card-title">本题棋谱</h2>
+          </div>
+          <ol class="move-list" id="moveList">
+            <li class="empty">还没开始</li>
+          </ol>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      象棋毕业设计 · 纯静态版 ｜ 残局判题与 AI 应手由浏览器内的
+      <a href="vendor/kuihuafish/SOURCE.md" target="_blank" rel="noopener">葵花鱼 KuihuaFish</a>
+      （基于 Pikafish / Fairy-Stockfish，GPL-3.0）计算，局面不上传。
+    </footer>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="js/board.js?v=38"></script>
+  <script src="js/board3d.js?v=38"></script>
+  <script type="module" src="js/local-api.js?v=38"></script>
+  <script type="module" src="js/app.js?v=38"></script>
+</body>
+</html>

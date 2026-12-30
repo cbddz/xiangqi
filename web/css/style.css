@@ -66,7 +66,9 @@ body {
   transition: color .15s ease, background .15s ease;
 }
 .pagenav a:hover { color: var(--text); background: #232935; }
-.pagenav a.active {
+.pagenav a.active,
+.pagenav span.active {
+  font-size: 12.5px; padding: 5px 14px; border-radius: 999px; white-space: nowrap;
   background: linear-gradient(160deg, #e2b45c, #b9852f);
   color: #2a1c08; font-weight: 600;
   box-shadow: 0 4px 12px rgba(216, 168, 69, .22);
@@ -77,17 +79,25 @@ body {
   grid-template-columns: minmax(320px, 576px) minmax(300px, 1fr);
   gap: 22px; align-items: start;
 }
+/* 防止 grid/flex 子项被 canvas 的固有宽度撑破，导致手机上棋盘右侧被裁 */
+.layout > * { min-width: 0; }
 
 .board-area {
   background: linear-gradient(180deg, #262b36, #1d212a);
   border: 1px solid var(--line); border-radius: 18px;
   padding: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+  min-width: 0;
 }
-.canvas-box { display: grid; place-items: center; }
+.canvas-box { display: grid; place-items: center; min-width: 0; max-width: 100%; }
 canvas {
-  display: block; width: 100%; max-width: 576px; height: auto;
+  display: block; width: 100%; max-width: min(576px, 100%); height: auto;
   border-radius: 10px; cursor: pointer;
   box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+  /* 手机上点棋子不触发双击缩放/长按选中，落子更跟手 */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .side-tag {
   display: flex; align-items: center; gap: 8px;
@@ -229,8 +239,72 @@ select {
 
 .hint-item { font-size: 12.5px; color: #cdd4e0; padding: 4px 0; }
 
+/* ------------------------------------------------------------ 响应式：平板/手机 */
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: 1fr; gap: 14px; }
+  /* 窄屏时棋谱/列表不要固定太高，让整页自然滚动，避免棋盘被挤到首屏外 */
+  .move-list, .review-list, .games { max-height: 200px; }
+}
+
+@media (max-width: 640px) {
+  .app { padding: 10px 10px calc(24px + env(safe-area-inset-bottom)); }
+  .topbar {
+    flex-direction: column; align-items: stretch; gap: 10px;
+    margin-bottom: 12px;
+  }
+  .brand { gap: 10px; }
+  .logo { width: 40px; height: 40px; font-size: 22px; border-radius: 10px; }
+  .brand h1 { font-size: 17px; }
+  .sub { font-size: 11px; }
+  .topbar-right {
+    justify-content: space-between; gap: 8px;
+  }
+  .pagenav { flex: 0 0 auto; }
+  .pagenav a, .pagenav span.active { padding: 6px 14px; font-size: 13px; }
+  .engine-badge {
+    flex: 1 1 auto; min-width: 0;
+    font-size: 11px; padding: 5px 10px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* 极窄屏优先保留「皮卡鱼 WASM」主名，SIMD 小标签让位 */
+  @media (max-width: 430px) {
+    .engine-badge .engine-tag { display: none; }
+  }
+
+  .board-area { padding: 10px; border-radius: 14px; }
+  .side-tag { font-size: 12px; padding: 2px 4px; }
+  .status-bar { font-size: 12.5px; padding: 8px 10px; }
+  .coach-body { font-size: 12.5px; }
+
+  /* 控件：下拉和按钮都放大到适合手指点按（≥40px），并自动换行均分 */
+  .panel { gap: 12px; }
+  .card { padding: 12px; border-radius: 12px; }
+  .row { gap: 8px; }
+  label { flex: 1 1 calc(50% - 8px); min-width: 140px; font-size: 11.5px; }
+  select { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; font-size: 13px; }
+  .row.buttons { display: flex; flex-wrap: wrap; }
+  .row.buttons .btn {
+    flex: 1 1 calc(33.333% - 8px); min-width: 96px;
+    min-height: 42px; padding: 9px 10px;
+  }
+  .replay-nav .btn.tiny { min-height: 36px; }
+
+  /* 中央大字随棋盘宽度缩放，避免小屏溢出 */
+  .fx-text { font-size: clamp(46px, 15vmin, 76px); letter-spacing: 5px; }
+  .fx-text.over { font-size: clamp(40px, 13vmin, 60px); }
+
+  /* 闯关列表项加大触控面积 */
+  .puzzle-list li,
+  body[data-page="puzzle"] .puzzle-list li { min-height: 46px; padding: 10px 12px; }
+  .puzzle-list li .pmeta { font-size: 11px; }
+
+  .summary { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 380px) {
+  .brand h1 { font-size: 15.5px; }
+  .pagenav a, .pagenav span.active { padding: 6px 11px; }
+  .row.buttons .btn { flex-basis: calc(50% - 8px); }
 }
 
 /* 棋谱记谱说明（中文记谱） */
@@ -376,4 +450,140 @@ body[data-page="puzzle"] .card.grow { flex: 1 1 auto; }
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
+}
+
+/* 页脚：引擎开源署名（GPL-3.0 合规） */
+.site-footer {
+  margin-top: 18px; padding: 12px 6px 0;
+  border-top: 1px solid rgba(255, 255, 255, .06);
+  font-size: 11.5px; line-height: 1.7; color: #6f7789;
+  text-align: center;
+}
+.site-footer a { color: #9aa3b2; text-decoration: underline; text-underline-offset: 2px; }
+.site-footer a:hover { color: var(--gold); }
+
+/* ============================================================
+   0.13.0 账号系统：顶栏入口、登录弹窗、用户搜索/管理
+   ============================================================ */
+.xq-account-area { display: inline-flex; align-items: center; }
+.xq-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel); color: var(--text);
+  padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+  max-width: 150px;
+}
+.xq-chip:hover { border-color: var(--gold); color: #fff; }
+.xq-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xq-chip-guest { color: var(--muted); cursor: default; }
+.xq-chip-badge {
+  font-size: 10.5px; line-height: 1; color: #221604;
+  background: linear-gradient(160deg, #e2b45c, #b9852f);
+  border-radius: 999px; padding: 3px 6px; white-space: nowrap;
+}
+
+.xq-mask {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(8, 10, 14, .68);
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; backdrop-filter: blur(3px);
+}
+.xq-mask[hidden] { display: none; }
+.xq-dialog {
+  position: relative; width: min(420px, 100%);
+  max-height: min(82vh, 720px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 16px; padding: 22px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.5);
+}
+.xq-dialog h3 { margin: 0 0 14px; font-size: 18px; }
+.xq-close {
+  position: absolute; right: 12px; top: 10px;
+  width: 30px; height: 30px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted);
+  font-size: 22px; line-height: 1; cursor: pointer;
+}
+.xq-close:hover { background: var(--panel-2); color: #fff; }
+.xq-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.xq-tabs button {
+  flex: 1; padding: 9px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+}
+.xq-tabs button.on { color: #221604; background: linear-gradient(160deg, #e2b45c, #b9852f); border-color: transparent; font-weight: 600; }
+.xq-form { display: flex; flex-direction: column; gap: 12px; }
+.xq-form input, .xq-inline input {
+  width: 100%; box-sizing: border-box;
+  background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--line); border-radius: 9px;
+  padding: 10px 11px; font-size: 14px;
+}
+.xq-form input:focus, .xq-inline input:focus { outline: none; border-color: var(--gold); }
+.xq-primary {
+  border: 0; border-radius: 9px; padding: 10px 14px;
+  background: linear-gradient(160deg, #e2b45c, #b9852f);
+  color: #221604; font-weight: 600; cursor: pointer; font-size: 14px;
+}
+.xq-primary:hover { filter: brightness(1.08); }
+.xq-link-btn {
+  width: 100%; margin-top: 10px; padding: 9px;
+  background: transparent; border: 0; color: var(--muted);
+  cursor: pointer; font-size: 12.5px; text-decoration: underline;
+}
+.xq-link-btn:hover { color: var(--text); }
+.xq-err { color: #ff8b8b; font-size: 12.5px; min-height: 16px; }
+.xq-tip { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 10px 0 0; }
+.xq-warn {
+  color: #ffcf7a; background: rgba(216,168,69,.1);
+  border: 1px solid rgba(216,168,69,.3); border-radius: 9px;
+  padding: 10px; font-size: 12.5px; line-height: 1.6;
+}
+.xq-hello { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.xq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.xq-grid button {
+  padding: 11px 10px; border-radius: 10px; cursor: pointer;
+  background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--line); font-size: 13px;
+}
+.xq-grid button:hover { border-color: var(--gold); }
+.xq-grid .xq-danger { color: #ff9b9b; border-color: rgba(255,107,107,.35); }
+.xq-back {
+  border: 0; background: transparent; color: var(--muted);
+  cursor: pointer; padding: 0 0 10px; font-size: 12.5px;
+}
+.xq-inline { display: flex; gap: 8px; margin-bottom: 12px; }
+.xq-inline .xq-primary { white-space: nowrap; }
+.xq-result { max-height: 360px; overflow-y: auto; }
+.xq-user-row {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 10px 4px; border-bottom: 1px solid var(--line); font-size: 13px;
+}
+.xq-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.xq-table th, .xq-table td {
+  text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.xq-table th { color: var(--muted); font-weight: 500; }
+.xq-small { padding: 5px 8px; font-size: 11.5px; border-radius: 7px; cursor: pointer; }
+.xq-danger {
+  background: rgba(255,107,107,.12); color: #ff9b9b;
+  border: 1px solid rgba(255,107,107,.35);
+}
+
+/* 历史棋谱删除按钮 */
+.games li { align-items: center; }
+.game-res { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.games .t { flex: 0 0 auto; }
+.game-del {
+  flex: 0 0 auto; border: 1px solid transparent; background: transparent;
+  color: #737d8e; font-size: 11px; padding: 3px 7px; border-radius: 7px;
+  cursor: pointer; opacity: 0; transition: all .15s ease;
+}
+.games li:hover .game-del, .game-del:focus { opacity: 1; }
+.game-del:hover { color: #ff9b9b; border-color: rgba(255,107,107,.35); background: rgba(255,107,107,.1); }
+
+@media (max-width: 640px) {
+  .xq-dialog { padding: 18px; border-radius: 14px; }
+  .xq-grid { grid-template-columns: 1fr; }
+  .xq-chip { max-width: 112px; padding: 5px 9px; }
+  .game-del { opacity: 1; }
 }

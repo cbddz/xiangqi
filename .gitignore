@@ -32,3 +32,9 @@ engine/pikafish.nnue
 # 系统
 .DS_Store
 Thumbs.db
+
+# 0.13.0 本地账号数据库与签名密钥（不提交用户数据）
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/secret.key
