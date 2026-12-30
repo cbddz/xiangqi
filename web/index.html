@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>象棋 · AI 对弈与助教</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b9852f'/%3E%3Ctext x='32' y='44' font-size='38' text-anchor='middle' fill='%232a1c08' font-family='KaiTi,serif' font-weight='bold'%3E%E8%B1%A1%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/style.css?v=39" />
+  <link rel="stylesheet" href="css/style.css?v=40" />
 </head>
 <body data-page="game">
   <div class="app">
     <header class="topbar">
       <div class="brand">
         <span class="logo">象</span>
-        <div>
+        <div class="brand-text">
           <h1>象棋 · AI 对弈与助教</h1>
           <p class="sub">人机对弈 · 逐步评分 · 失误复盘</p>
         </div>
@@ -26,7 +26,84 @@
       </div>
     </header>
 
-    <main class="layout">
+    <main class="layout" id="layout">
+      <!-- ================= 左栏：对局设置 / 胜率 / 讲棋 ================= -->
+      <aside class="side side-left" id="sideLeft">
+        <div class="card" data-card="settings">
+          <button class="card-head card-toggle-btn" type="button">
+            <h2 class="card-title">对局设置</h2><span class="chev">⌄</span>
+          </button>
+          <div class="card-body">
+            <div class="row">
+              <label>执方
+                <select id="selSide">
+                  <option value="r">我执红（先走）</option>
+                  <option value="b">我执黑（后走）</option>
+                </select>
+              </label>
+              <label>对手 AI 强度
+                <select id="selLevel">
+                  <option value="1">入门（会漏棋）</option>
+                  <option value="2" selected>初级（偶尔失误）</option>
+                  <option value="3">中级（比较扎实）</option>
+                  <option value="4">高级（全力）</option>
+                </select>
+              </label>
+              <label>求助算多深
+                <select id="selHintDepth">
+                  <option value="6">快（秒回）</option>
+                  <option value="10" selected>标准</option>
+                  <option value="14">深（更准）</option>
+                </select>
+              </label>
+            </div>
+            <div class="row buttons">
+              <button class="btn primary" id="btnNew">新对局</button>
+              <button class="btn" id="btnUndo">悔棋</button>
+              <button class="btn" id="btnHint">求助</button>
+              <button class="btn" id="btnResign">认输</button>
+              <button class="btn accent" id="btnReview">复盘</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" data-card="eval">
+          <button class="card-head card-toggle-btn" type="button">
+            <h2 class="card-title">实时胜率</h2><span class="chev">⌄</span>
+          </button>
+          <div class="card-body">
+            <div class="evalbar">
+              <div class="evalbar-head">
+                <span class="evalbar-title" title="红方期望得分 = 红胜按 100% + 和棋按 50% 折算。象棋先手天然占优，所以开局一般是 52~56%，不是 50/50。">红方期望得分</span>
+                <span class="evalbar-adv" id="evalAdv"></span>
+              </div>
+              <div class="evalbar-track">
+                <div class="evalbar-fill" id="evalFill"></div>
+                <div class="evalbar-mid"></div>
+              </div>
+              <div class="evalbar-foot">
+                <span class="evalbar-left" id="evalLeft">红 50%</span>
+                <span class="evalbar-right" id="evalRight">50% 黑</span>
+              </div>
+              <div class="evalbar-best" id="evalBest"></div>
+              <div class="evalbar-wdl" id="evalWdl"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card coach" data-card="coach" id="coachCard">
+          <button class="card-head card-toggle-btn coach-head" type="button">
+            <span class="coach-title">AI 讲棋</span>
+            <span class="coach-tag" id="coachTag">这一步为什么这么走</span>
+            <span class="chev">⌄</span>
+          </button>
+          <div class="card-body">
+            <div class="coach-body" id="coachBody">开局后，这里会解释引擎推荐的着法是什么意思（吃子、将军、抢先、出子…）。</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ================= 中栏：棋盘（视觉中心） ================= -->
       <section class="board-area">
         <div class="side-tag top" id="tagTop">黑方 · AI</div>
         <div class="canvas-box">
@@ -35,100 +112,58 @@
         </div>
         <div class="side-tag bottom" id="tagBottom">红方 · 你</div>
 
-        <div class="evalbar">
-          <div class="evalbar-head">
-            <span class="evalbar-title" title="红方期望得分 = 红胜按 100% + 和棋按 50% 折算。象棋先手天然占优，所以开局一般是 52~56%，不是 50/50。">实时胜率</span>
-            <span class="evalbar-adv" id="evalAdv"></span>
-          </div>
-          <div class="evalbar-track">
-            <div class="evalbar-fill" id="evalFill"></div>
-            <div class="evalbar-mid"></div>
-          </div>
-          <div class="evalbar-foot">
-            <span class="evalbar-left" id="evalLeft">红 50%</span>
-            <span class="evalbar-right" id="evalRight">50% 黑</span>
-          </div>
-          <div class="evalbar-best" id="evalBest"></div>
-          <div class="evalbar-wdl" id="evalWdl"></div>
-        </div>
-
-        <div class="status-bar" id="statusBar">点击右侧「新对局」开始</div>
-
-        <div class="coach" id="coachCard">
-          <div class="coach-head">
-            <span class="coach-title">AI 讲棋</span>
-            <span class="coach-tag" id="coachTag">这一步为什么这么走</span>
-          </div>
-          <div class="coach-body" id="coachBody">开局后，这里会解释引擎推荐的着法是什么意思（吃子、将军、抢先、出子…）。</div>
-        </div>
+        <div class="status-bar" id="statusBar">点「新对局」开始</div>
       </section>
 
-      <aside class="panel">
-        <div class="card">
-          <div class="row">
-            <label>执方
-              <select id="selSide">
-                <option value="r">我执红（先走）</option>
-                <option value="b">我执黑（后走）</option>
-              </select>
-            </label>
-            <label>对手 AI 强度
-              <select id="selLevel">
-                <option value="1">入门（会漏棋）</option>
-                <option value="2" selected>初级（偶尔失误）</option>
-                <option value="3">中级（比较扎实）</option>
-                <option value="4">高级（全力）</option>
-              </select>
-            </label>
-            <label>求助算多深
-              <select id="selHintDepth">
-                <option value="6">快（秒回）</option>
-                <option value="10" selected>标准</option>
-                <option value="14">深（更准）</option>
-              </select>
-            </label>
-          </div>
-          <div class="row buttons">
-            <button class="btn primary" id="btnNew">新对局</button>
-            <button class="btn" id="btnUndo">悔棋</button>
-            <button class="btn" id="btnHint">求助</button>
-            <button class="btn" id="btnResign">认输</button>
-            <button class="btn accent" id="btnReview">复盘</button>
-          </div>
-        </div>
-
-        <div class="card grow">
-          <div class="card-head">
+      <!-- ================= 右栏：棋谱 / 复盘 / 历史 ================= -->
+      <aside class="side side-right" id="sideRight">
+        <div class="card grow" data-card="moves">
+          <button class="card-head card-toggle-btn" type="button">
             <h2 class="card-title">棋谱</h2>
-            <span class="opening-tag hidden" id="openingTag"></span>
+            <span class="card-head-right">
+              <span class="opening-tag hidden" id="openingTag"></span>
+              <span class="chev">⌄</span>
+            </span>
+          </button>
+          <div class="card-body">
+            <p class="legend">炮二平五＝红炮从二路平到五路，“进”朝对方、“退”往回、“平”横走；红方用汉字数字，黑方用阿拉伯数字。<b>点任意一手可以回看当时局面</b>，也可以用 ← → 键逐步看。</p>
+            <ol class="move-list" id="moveList">
+              <li class="empty">还没开始</li>
+            </ol>
           </div>
-          <p class="legend">炮二平五＝红炮从二路平到五路，“进”朝对方、“退”往回、“平”横走；红方用汉字数字，黑方用阿拉伯数字。<b>点任意一手可以回看当时局面</b>，也可以用 ← → 键逐步看。</p>
-          <ol class="move-list" id="moveList">
-            <li class="empty">还没开始</li>
-          </ol>
         </div>
 
-        <div class="card grow hidden" id="reviewCard">
+        <div class="card grow hidden" id="reviewCard" data-card="review">
           <div class="card-head">
             <h2 class="card-title">复盘与助教点评</h2>
-            <span class="replay-nav">
-              <button class="btn tiny" id="btnFirst" title="回到开局前">⏮</button>
-              <button class="btn tiny" id="btnPrev" title="上一步（←）">◀ 上一步</button>
-              <button class="btn tiny" id="btnNext" title="下一步（→）">下一步 ▶</button>
-              <button class="btn tiny" id="btnLast" title="看最后一手（End）">⏭</button>
-              <button class="btn tiny" id="btnBackLive">回到当前局面</button>
+            <span class="card-head-right">
+              <span class="replay-nav">
+                <button class="btn tiny" id="btnFirst" title="回到开局前">⏮</button>
+                <button class="btn tiny" id="btnPrev" title="上一步（←）">◀ 上一步</button>
+                <button class="btn tiny" id="btnNext" title="下一步（→）">下一步 ▶</button>
+                <button class="btn tiny" id="btnLast" title="看最后一手（End）">⏭</button>
+                <button class="btn tiny" id="btnBackLive">回到当前局面</button>
+              </span>
+              <span class="chev">⌄</span>
             </span>
           </div>
-          <div class="summary" id="reviewSummary"></div>
-          <ul class="review-list" id="reviewList"></ul>
+          <div class="card-body">
+            <div class="summary" id="reviewSummary"></div>
+            <ul class="review-list" id="reviewList"></ul>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-card="history">
           <div class="card-head">
             <h2 class="card-title">历史棋谱</h2>
-            <button class="btn tiny" id="btnRefreshGames">刷新</button>
+            <span class="card-head-right">
+              <button class="btn tiny" id="btnRefreshGames">刷新</button>
+              <span class="chev">⌄</span>
+            </span>
           </div>
-          <ul class="games" id="gameList"><li class="empty">暂无</li></ul>
+          <div class="card-body">
+            <ul class="games" id="gameList"><li class="empty">暂无</li></ul>
+          </div>
         </div>
       </aside>
     </main>
@@ -141,20 +176,10 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="js/board.js?v=39"></script>
-  <script src="js/board3d.js?v=39"></script>
-  <script type="module" src="js/local-api.js?v=39"></script>
-  <script type="module" src="js/app.js?v=39"></script>
+  <script src="js/board.js?v=40"></script>
+  <script src="js/board3d.js?v=40"></script>
+  <script type="module" src="js/local-api.js?v=40"></script>
+  <script type="module" src="js/ui-prefs.js?v=40"></script>
+  <script type="module" src="js/app.js?v=40"></script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-

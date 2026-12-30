@@ -393,13 +393,17 @@ async function submitChat(form) {
 async function refreshUnread() {
   if (!isLoggedIn()) { unreadTotal = 0; return; }
   try {
+    // 0.15.0：total 里同时包含「未读私信」和「待处理好友申请」，
+    // 有人加好友时顶栏红点也会亮，不再只在好友页里才能看见。
     const data = await remote("GET", "/api/messages/unread");
     const next = data.total || 0;
-    if (next !== unreadTotal) {
-      unreadTotal = next;
+    const changed = next !== unreadTotal;
+    unreadTotal = next;
+    if (changed) {
       renderChip();
       if (view === "menu") renderModal();
     }
+    if (view === "friends") await loadFriends();
   } catch (e) { /* 网络抖动时忽略 */ }
 }
 

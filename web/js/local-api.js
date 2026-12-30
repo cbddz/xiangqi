@@ -20,7 +20,7 @@ import {
 } from "../core/puzzles.js";
 import { isLoggedIn, remote } from "./account.js";
 
-const VERSION = "0.14.0-local";
+const VERSION = "0.15.0-local";
 
 // 皮卡鱼（KuihuaFish）WASM：主线程侧只负责排队和回落，计算全在 Worker 里
 const engine = createEngine();
@@ -308,13 +308,35 @@ const handlers = {
     await yieldFrame();
     g.play([src[0], src[1], dst[0], dst[1]]);
 
-    // 闯关模式：黑方防守 + 杀势复核 + 走错重置，返回里带 puzzle_result
-    if (g.puzzle) return puzzleAfterRed(g);
+    // 闯关模式：红方一步走完先看结果；还没结束时把黑方防守交给 /api/ai（前端放完动画再要）
+    if (g.puzzle) {
+      if (g.status !== "playing" || !body.defer) return puzzleAfterRed(g);
+      return { ...g.state(), await_ai: true };
+    }
 
-    if (g.status === "playing" && g.pos.side !== g.player_side) {
+    if (g.status !== "playing") {
+      await persistFinished(g);
+      return g.state();
+    }
+    if (g.pos.side !== g.player_side) {
+      // defer=true：这步先只返回玩家自己的落子，AI 由前端在中央文字动画播完后再请求
+      if (body.defer) return { ...g.state(), await_ai: true };
       await aiPause(g);
       await g.aiMove();
+      if (g.status !== "playing") await persistFinished(g);
     }
+    return g.state();
+  },
+
+  // 0.15.0：AI 单独走一步。前端拿到 await_ai 后，等「将军 / 吃」文字动画消失再调这里，
+  // 否则将军两个字刚跳出来 AI 已经走完了，看起来像抢着走。
+  async "/api/ai"(body) {
+    const g = getGame(body.game_id);
+    if (g.status !== "playing" || g.pos.side === g.player_side) return g.state();
+    // quick：刚播过动画，停顿已经由动画本身提供了，这里只留一点点呼吸
+    await aiPause(g, body.quick ? -380 : 0);
+    await g.aiMove();
+    if (g.puzzle) return puzzleAfterRed(g);
     if (g.status !== "playing") await persistFinished(g);
     return g.state();
   },

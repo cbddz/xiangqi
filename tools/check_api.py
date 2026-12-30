@@ -153,10 +153,32 @@ assert any(f["username"] == "frank" for f in must(c.get("/api/friends", headers=
 must(c.delete("/api/friends/%d" % eid, headers=auth(dt)))
 assert c.post("/api/messages", json={"to": eid, "body": "x"}, headers=auth(dt)).status_code == 403
 
+# ---- 0.15.0 未读数含待处理好友申请 ----
+gina = must(c.post("/api/auth/register", json={"username": "gina", "password": "abc123"}))
+gt = gina["token"]
+assert must(c.get("/api/messages/unread", headers=auth(dt)))["total"] == 0
+must(c.post("/api/friends/request", json={"username": "dave"}, headers=auth(gt)))
+un = must(c.get("/api/messages/unread", headers=auth(dt)))
+assert un["requests"] == 1 and un["messages"] == 0 and un["total"] == 1
+assert c.get("/api/messages/unread").status_code == 401
+
+# ---- 0.15.0 界面偏好：按账号存取 ----
+assert must(c.get("/api/prefs", headers=auth(dt)))["prefs"] == {}
+must(c.post("/api/prefs", json={"prefs": {"left": False, "right": True,
+                                         "collapsed": {"moves": True}}}, headers=auth(dt)))
+saved = must(c.get("/api/prefs", headers=auth(dt)))["prefs"]
+assert saved["left"] is False and saved["collapsed"]["moves"] is True
+# 另一个账号拿不到别人的偏好
+assert must(c.get("/api/prefs", headers=auth(gt)))["prefs"] == {}
+assert c.post("/api/prefs", json={"prefs": {"x": "y" * 5000}}, headers=auth(dt)).status_code == 413
+# 覆盖写入（同一账号只留一份）
+must(c.post("/api/prefs", json={"prefs": {"left": True}}, headers=auth(dt)))
+assert must(c.get("/api/prefs", headers=auth(dt)))["prefs"] == {"left": True}
+
 os.remove(db_path)
 for suffix in ("-wal", "-shm"):
     p = db_path + suffix
     if os.path.exists(p):
         os.remove(p)
 
-print("OK: auth/search/admin/records/cascade/friends/messages 全部通过")
+print("OK: auth/search/admin/records/cascade/friends/messages/prefs 全部通过")

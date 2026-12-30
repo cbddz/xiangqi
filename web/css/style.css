@@ -22,7 +22,7 @@ body {
   min-height: 100vh;
 }
 
-.app { max-width: 1180px; margin: 0 auto; padding: 18px 20px 40px; }
+.app { max-width: 1360px; margin: 0 auto; padding: 18px 20px 40px; }
 
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
@@ -74,13 +74,21 @@ body {
   box-shadow: 0 4px 12px rgba(216, 168, 69, .22);
 }
 
+/* 0.15.0：棋盘居中，功能分到左右两栏（宽屏）；窄屏自动变单栏，见文末响应式 */
 .layout {
   display: grid;
-  grid-template-columns: minmax(320px, 576px) minmax(300px, 1fr);
-  gap: 22px; align-items: start;
+  grid-template-columns: minmax(214px, 272px) minmax(0, 1fr) minmax(248px, 306px);
+  gap: 18px; align-items: start; justify-content: center;
 }
-/* 防止 grid/flex 子项被 canvas 的固有宽度撑破，导致手机上棋盘右侧被裁 */
 .layout > * { min-width: 0; }
+.layout.hide-left { grid-template-columns: minmax(0, 1fr) minmax(248px, 306px); }
+.layout.hide-right { grid-template-columns: minmax(214px, 272px) minmax(0, 1fr); }
+.layout.hide-left.hide-right { grid-template-columns: minmax(0, 1fr); }
+.layout.hide-left .side-left,
+.layout.hide-right .side-right { display: none; }
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* 棋盘列：铺满中栏但自己限宽，太宽的屏幕上也不会拉成一条大饼 */
+.board-area { width: 100%; max-width: 620px; margin: 0 auto; }
 
 .board-area {
   background: linear-gradient(180deg, #262b36, #1d212a);
@@ -240,72 +248,147 @@ select {
 .hint-item { font-size: 12.5px; color: #cdd4e0; padding: 4px 0; }
 
 /* ------------------------------------------------------------ 响应式：平板/手机 */
+/* 0.15.0：同一份 HTML，电脑三栏、手机单栏；手机上棋盘第一屏、其余卡片折叠 */
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; gap: 14px; }
-  /* 窄屏时棋谱/列表不要固定太高，让整页自然滚动，避免棋盘被挤到首屏外 */
+  .layout {
+    display: flex; flex-direction: column; gap: 12px;
+    align-items: stretch; justify-content: flex-start;
+  }
+  /* 跨设备：手机上棋盘永远在最上面，侧栏开关在这里不生效 */
+  .board-area { order: 1; max-width: 100%; }
+  .side-left { order: 2; }
+  .side-right { order: 3; }
+  .layout.hide-left .side-left,
+  .layout.hide-right .side-right { display: flex; }
   .move-list, .review-list, .games { max-height: 200px; }
 }
 
 @media (max-width: 640px) {
-  .app { padding: 10px 10px calc(24px + env(safe-area-inset-bottom)); }
-  .topbar {
-    flex-direction: column; align-items: stretch; gap: 10px;
-    margin-bottom: 12px;
-  }
-  .brand { gap: 10px; }
-  .logo { width: 40px; height: 40px; font-size: 22px; border-radius: 10px; }
-  .brand h1 { font-size: 17px; }
-  .sub { font-size: 11px; }
-  .topbar-right {
-    justify-content: space-between; gap: 8px;
-  }
-  .pagenav { flex: 0 0 auto; }
-  .pagenav a, .pagenav span.active { padding: 6px 14px; font-size: 13px; }
+  .app { padding: 8px 8px calc(20px + env(safe-area-inset-bottom)); }
+  /* 顶栏压成两行：品牌 +（账号 / 页面切换 / 引擎），齿轮浮到右上角，省一屏给棋盘 */
+  .topbar { flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 10px; position: relative; }
+  .brand { gap: 8px; padding-right: 42px; }
+  .logo { width: 34px; height: 34px; font-size: 19px; border-radius: 9px; }
+  .brand h1 { font-size: 15.5px; }
+  .brand-text .sub { display: none; }
+  .topbar-right { justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .pagenav a, .pagenav span.active { padding: 5px 11px; font-size: 12px; }
+  .icon-btn { width: 30px; height: 30px; font-size: 14px; }
+  #btnPrefs { position: absolute; top: 2px; right: 2px; }
   .engine-badge {
-    flex: 1 1 auto; min-width: 0;
-    font-size: 11px; padding: 5px 10px;
+    flex: 0 1 auto; min-width: 0; max-width: 118px;
+    font-size: 10.5px; padding: 4px 9px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  /* 极窄屏优先保留「皮卡鱼 WASM」主名，SIMD 小标签让位 */
-  @media (max-width: 430px) {
-    .engine-badge .engine-tag { display: none; }
-  }
+  .engine-badge .engine-tag { display: none; }
+  .engine-badge .engine-label { display: none; }
 
-  .board-area { padding: 10px; border-radius: 14px; }
+  .board-area { padding: 8px; border-radius: 12px; }
   .side-tag { font-size: 12px; padding: 2px 4px; }
-  .status-bar { font-size: 12.5px; padding: 8px 10px; }
+  .status-bar { margin-top: 6px; font-size: 12.5px; padding: 8px 10px; text-align: left; }
   .coach-body { font-size: 12.5px; }
 
-  /* 控件：下拉和按钮都放大到适合手指点按（≥40px），并自动换行均分 */
-  .panel { gap: 12px; }
-  .card { padding: 12px; border-radius: 12px; }
+  /* 卡片更紧凑，标题行就是折叠开关，手指点得到 */
+  .side { gap: 10px; }
+  .card { padding: 10px 12px; border-radius: 12px; }
+  [data-card] .card-head { padding: 4px 2px; margin: -4px -2px 2px; min-height: 40px; }
   .row { gap: 8px; }
-  label { flex: 1 1 calc(50% - 8px); min-width: 140px; font-size: 11.5px; }
-  select { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; font-size: 13px; }
+  label { flex: 1 1 calc(50% - 8px); min-width: 132px; font-size: 11.5px; }
+  select { width: 100%; min-width: 0; min-height: 38px; padding: 7px 9px; font-size: 13px; }
   .row.buttons { display: flex; flex-wrap: wrap; }
-  .row.buttons .btn {
-    flex: 1 1 calc(33.333% - 8px); min-width: 96px;
-    min-height: 42px; padding: 9px 10px;
-  }
-  .replay-nav .btn.tiny { min-height: 36px; }
+  .row.buttons .btn { flex: 1 1 calc(33.333% - 8px); min-height: 40px; padding: 8px 10px; }
+  .replay-nav .btn.tiny { min-height: 34px; }
 
   /* 中央大字随棋盘宽度缩放，避免小屏溢出 */
   .fx-text { font-size: clamp(46px, 15vmin, 76px); letter-spacing: 5px; }
   .fx-text.over { font-size: clamp(40px, 13vmin, 60px); }
 
-  /* 闯关列表项加大触控面积 */
   .puzzle-list li,
-  body[data-page="puzzle"] .puzzle-list li { min-height: 46px; padding: 10px 12px; }
+  body[data-page="puzzle"] .puzzle-list li { min-height: 44px; padding: 9px 11px; }
   .puzzle-list li .pmeta { font-size: 11px; }
 
   .summary { grid-template-columns: repeat(2, 1fr); }
+  .site-footer { font-size: 10.5px; }
+  .prefs-pop { right: 8px; left: 8px; width: auto; top: 54px; }
 }
 
 @media (max-width: 380px) {
-  .brand h1 { font-size: 15.5px; }
-  .pagenav a, .pagenav span.active { padding: 6px 11px; }
+  .brand h1 { font-size: 14.5px; }
+  .pagenav a, .pagenav span.active { padding: 5px 9px; }
   .row.buttons .btn { flex-basis: calc(50% - 8px); }
 }
+
+/* ============================================================
+   0.15.0 可折叠卡片 + 界面设置面板
+   ============================================================ */
+[data-card] .card-head {
+  cursor: pointer; user-select: none;
+  border-radius: 8px; padding: 2px; margin: -2px -2px 6px;
+  transition: background .15s ease;
+}
+[data-card] .card-head:hover { background: #232935; }
+.card-head .card-title { margin-bottom: 0; }
+.card-head-right { display: inline-flex; align-items: center; gap: 8px; }
+.chev {
+  flex: 0 0 auto; font-size: 12px; color: #6f7789;
+  transition: transform .18s ease;
+}
+.card.collapsed .chev { transform: rotate(-90deg); }
+.card.collapsed .card-body { display: none; }
+.card.collapsed .card-head { margin-bottom: 0; }
+.card-body { margin-top: 8px; }
+.card.grow { display: flex; flex-direction: column; }
+.card.grow .card-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+/* 胜率条放进卡片里就不再画第二层边框 */
+.card .evalbar { margin: 0; padding: 0; border: 0; background: transparent; }
+/* 讲棋卡片的标题行也当折叠开关用 */
+.card-toggle-btn {
+  width: 100%; border: 0; background: transparent; color: inherit;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; text-align: left; font: inherit;
+}
+.coach-head { justify-content: flex-start; }
+.coach-head .chev { margin-left: auto; }
+.coach-head .coach-tag { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 对局设置那一列按钮：三列均分，最后两个自动撑满，不会一长一短 */
+.side-left .row.buttons { gap: 8px; }
+.side-left .row.buttons .btn {
+  flex: 1 1 calc(33.333% - 8px);
+  padding: 9px 6px; font-size: 12.5px; white-space: nowrap;
+}
+
+.icon-btn {
+  width: 34px; height: 34px; flex: 0 0 auto; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--panel);
+  color: var(--muted); font-size: 15px; cursor: pointer;
+  display: grid; place-items: center; line-height: 1;
+}
+.icon-btn:hover { color: #fff; border-color: var(--gold); }
+
+.prefs-pop {
+  position: fixed; right: 20px; top: 66px; z-index: 1200; width: 272px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 13px;
+  padding: 14px; box-shadow: 0 22px 55px rgba(0, 0, 0, .55);
+  font-size: 13px;
+}
+.prefs-pop[hidden] { display: none; }
+.prefs-head {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--muted); font-size: 12.5px; margin-bottom: 10px;
+}
+.prefs-x {
+  border: 0; background: transparent; color: var(--muted);
+  font-size: 19px; line-height: 1; cursor: pointer;
+}
+.prefs-x:hover { color: #fff; }
+.prefs-row {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--text); margin-bottom: 9px; cursor: pointer;
+}
+.prefs-row input { width: 16px; height: 16px; accent-color: #d8a845; margin: 0; }
+.prefs-row input:disabled { opacity: .45; }
+.prefs-tip { font-size: 11px; color: var(--muted); line-height: 1.6; margin: 4px 0 10px; }
 
 /* 棋谱记谱说明（中文记谱） */
 .legend { font-size: 11px; line-height: 1.65; color: #6f7789; margin: -4px 0 8px; }

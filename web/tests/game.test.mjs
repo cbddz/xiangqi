@@ -179,6 +179,28 @@ await check("Facade: 玩家执黑时 AI 先走", async () => {
   assert.ok(GAMES.has(st.id));
 });
 
+// 0.15.0：defer 让「玩家落子」和「AI 应手」分成两次请求，中间留给中央文字动画
+await check("Facade: /api/move defer 只走玩家一步，/api/ai 再补 AI", async () => {
+  const st = await api.handle("/api/new", { side: "r", level: 1 });
+  const t0 = Date.now();
+  const mine = await api.handle("/api/move", { game_id: st.id, src: [7, 7], dst: [7, 4], defer: true });
+  const mineMs = Date.now() - t0;
+  assert.equal(mine.move_texts.length, 1, "只走了自己这一手");
+  assert.equal(mine.await_ai, true, "告诉前端还有 AI 要走");
+  assert.ok(mineMs < 1200, "这一请求不该停下来等 AI（实测 " + mineMs + "ms）");
+
+  const ai = await api.handle("/api/ai", { game_id: st.id, quick: true });
+  assert.equal(ai.move_texts.length, 2, "AI 补上了第二手");
+  assert.equal(ai.side, "r", "又轮到玩家");
+  assert.equal(ai.await_ai, undefined, "补完之后不再等 AI");
+});
+
+await check("Facade: /api/ai 在轮到玩家时是空操作", async () => {
+  const st = await api.handle("/api/new", { side: "r", level: 1 });
+  const same = await api.handle("/api/ai", { game_id: st.id });
+  assert.equal(same.move_texts.length, 0, "还没轮到自己走时不应动棋");
+});
+
 // ---------------------------------------------------------------- 输出
 if (fails.length) {
   console.log(`✘ ${fails.length} 项失败 / 共 ${pass + fails.length} 项`);

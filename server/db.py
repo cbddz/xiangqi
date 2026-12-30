@@ -104,6 +104,14 @@ def init_db():
                 ON messages(to_id, read_at);
             CREATE INDEX IF NOT EXISTS idx_messages_pair
                 ON messages(from_id, to_id, id);
+
+            -- 0.15.0 界面偏好（左右侧栏显隐、卡片折叠），按账号存一份
+            CREATE TABLE IF NOT EXISTS user_prefs (
+                user_id    INTEGER PRIMARY KEY,
+                data       TEXT    NOT NULL DEFAULT '{}',
+                updated_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
             """
         )
         conn.commit()

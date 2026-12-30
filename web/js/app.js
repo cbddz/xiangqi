@@ -120,6 +120,24 @@
     }
   }
 
+  // 等中央文字真的消失（fx 动画约 1.2 秒，showFx 到点把容器清空）
+  function fxGone() {
+    return new Promise((resolve) => {
+      const layer = $("fxLayer");
+      const t0 = Date.now();
+      const tick = () => {
+        if (!layer || !layer.firstChild) {
+          // 再留 70ms 的空白，眼睛来得及确认「字没了」才看到对方落子
+          setTimeout(resolve, 70);
+          return;
+        }
+        if (Date.now() - t0 > 1800) return resolve();  // 兜底，绝不让对局卡死
+        setTimeout(tick, 50);
+      };
+      tick();
+    });
+  }
+
   // ------------------------------------------------------------ 小工具
   // 轻提示：借用状态栏显示一句话，几秒后自动恢复，替代打断式的系统弹窗
   let flashTimer = null;
@@ -797,7 +815,7 @@
     S.animating = true;
     renderAll();
 
-    const req = api("/api/move", { game_id: S.game.id, src: src, dst: dst });
+    const req = api("/api/move", { game_id: S.game.id, src: src, dst: dst, defer: true });
     await animateMove(before, after, move);
 
     let st;
@@ -811,15 +829,38 @@
       return;
     }
 
+    // 0.15.0：先把玩家这步写进界面（棋谱、胜率立刻更新），再播中心文字。
+    // 以前要等 AI 应手返回才一起刷，玩家自己的着法会晚一两秒才出现在棋谱里。
+    S.game = st;
+    renderAll();
+    refreshEval();
+
     // 中心文字一次只弹一个：这步同时吃子 + 将军时，只弹「将军」（画面更干净，也不抢重点）
     const mine = st.move_texts[stepsBefore];
     const myCheck = !!(mine && mine.check);
-    if (myCheck) showFx("将军", "check");
-    else if (mine && mine.capture) showFx("吃", "eat");
+    const fxKind = myCheck ? "check" : (mine && mine.capture ? "eat" : "");
+    if (fxKind) showFx(myCheck ? "将军" : "吃", fxKind);
 
-    // AI 应手也走一遍动画
-    if (st.last_move && st.move_texts.length > stepsBefore + 1) {
-      await animateMove(after, st.board, { from: st.last_move.from, to: st.last_move.to });
+    // 0.15.0：等「将军 / 吃」在屏幕中央消失之后，才让 AI 走下一步。
+    // 以前 AI 在同一个请求里就走完了，将军两个字刚跳出来对方已经应完手，观感很别扭。
+    if (st.await_ai) {
+      if (fxKind) await fxGone();
+      let ai;
+      try {
+        ai = await api("/api/ai", { game_id: S.game.id, quick: !!fxKind });
+      } catch (err) {
+        S.game = st;
+        S.busy = false;
+        S.animating = false;
+        flashStatus("AI 应手失败：" + err.message);
+        renderAll();
+        return;
+      }
+      // AI 应手也走一遍动画
+      if (ai.last_move && ai.move_texts.length > stepsBefore + 1) {
+        await animateMove(st.board, ai.board, { from: ai.last_move.from, to: ai.last_move.to });
+      }
+      st = ai;
     }
 
     S.game = st;
@@ -1132,22 +1173,22 @@
     const el = $("engineBadge");
     if (!el) return;
     if (!st || st.phase === "idle") {
-      el.innerHTML = "AI 引擎：<strong>皮卡鱼 WASM</strong>（准备中）";
+      el.innerHTML = '<span class="engine-label">AI 引擎：</span><strong>皮卡鱼 WASM</strong>（准备中）';
       return;
     }
     if (st.phase === "ready") {
-      el.innerHTML = "AI 引擎：<strong>皮卡鱼 WASM</strong>"
+      el.innerHTML = '<span class="engine-label">AI 引擎：</span><strong>皮卡鱼 WASM</strong>'
         + (st.simd ? '<span class="engine-tag">SIMD</span>' : '<span class="engine-tag">通用</span>');
       el.title = "皮卡鱼（KuihuaFish）单线程 WebAssembly，全部计算在本机浏览器里完成，局面不会上传";
       return;
     }
     if (st.phase === "error") {
-      el.innerHTML = "AI 引擎：<strong>已回落内置 AI</strong>";
+      el.innerHTML = '<span class="engine-label">AI 引擎：</span><strong>已回落内置 AI</strong>';
       el.title = st.error || "引擎加载失败";
       return;
     }
     const pct = st.progress == null ? "" : " " + st.progress + "%";
-    el.innerHTML = "AI 引擎：<strong>皮卡鱼加载中" + pct + "</strong>";
+    el.innerHTML = '<span class="engine-label">AI 引擎：</span><strong>皮卡鱼加载中" + pct + "</strong>';
     el.title = (st.message || "") + "｜首次打开要下 4.7MB 神经网络，下完就存浏览器缓存，以后秒开；没下完时先由内置 AI 顶着";
   }
 

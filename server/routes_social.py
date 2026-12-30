@@ -215,7 +215,19 @@ def unread_summary(user=Depends(current_user), conn=Depends(db)):
         (user["id"],),
     ).fetchall()
     by_friend = {str(r["uid"]): r["n"] for r in rows}
-    return {"total": sum(by_friend.values()), "by_friend": by_friend}
+    msgs = sum(by_friend.values())
+    # 0.15.0：待处理的好友申请也算「有新消息」，否则有人加好友时顶栏一点提示都没有
+    req = conn.execute(
+        "SELECT COUNT(*) AS n FROM friend_requests WHERE to_id=? AND status='pending'",
+        (user["id"],),
+    ).fetchone()
+    requests = req["n"] if req else 0
+    return {
+        "total": msgs + requests,
+        "messages": msgs,
+        "requests": requests,
+        "by_friend": by_friend,
+    }
 
 
 @router.get("/api/messages/{uid}")
