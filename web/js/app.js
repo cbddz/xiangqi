@@ -1188,7 +1188,7 @@
       return;
     }
     const pct = st.progress == null ? "" : " " + st.progress + "%";
-    el.innerHTML = '<span class="engine-label">AI 引擎：</span><strong>皮卡鱼加载中" + pct + "</strong>';
+    el.innerHTML = '<span class="engine-label">AI 引擎：</span><strong>皮卡鱼加载中' + pct + '</strong>';
     el.title = (st.message || "") + "｜首次打开要下 4.7MB 神经网络，下完就存浏览器缓存，以后秒开；没下完时先由内置 AI 顶着";
   }
 
